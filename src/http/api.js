@@ -1,0 +1,196 @@
+﻿'use strict';
+
+// API HTTP y archivos estÃ¡ticos del panel.
+
+const fs = require('fs');
+const path = require('path');
+const {
+  STATIC_FILES, ROOT, loadDevicesConfig, normalizeOnlyAccounts,
+  normalizeMaxAccounts, normalizePace
+} = require('../core/config');
+const { state } = require('../core/state');
+const { logs, sseClients, log, broadcast } = require('../core/logger');
+const { getAdbPath, getWsapi } = require('../core/appstate');
+const { adb } = require('../core/adb');
+const { runBatch } = require('../batch/runner');
+function json(res, code, obj) {
+  const body = JSON.stringify(obj);
+  res.writeHead(code, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'Content-Length': Buffer.byteLength(body)
+  });
+  res.end(body);
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let data = '';
+    req.on('data', c => { data += c; if (data.length > 2 * 1024 * 1024) req.destroy(); });
+    req.on('end', () => { try { resolve(data ? JSON.parse(data) : {}); } catch (e) { reject(e); } });
+    req.on('error', reject);
+  });
+}
+
+async function handler(req, res) {
+  const u = new URL(req.url, 'http://127.0.0.1');
+  const p = u.pathname;
+
+  if (req.method === 'GET' && STATIC_FILES[p]) {
+    const [rel, type] = STATIC_FILES[p];
+    fs.readFile(path.join(ROOT, rel), (err, buf) => {
+      if (err) { res.writeHead(404); res.end('No encontrado'); return; }
+      res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store' });
+      res.end(buf);
+    });
+    return;
+  }
+
+  if (req.method === 'GET' && p === '/api/health') {
+    return json(res, 200, {
+      ok: true,
+      adb: getAdbPath(),
+      wsapi: !!(getWsapi() && getWsapi().ws && getWsapi().ws.readyState === 1),
+      running: state.running
+    });
+  }
+
+  if (req.method === 'GET' && p === '/api/devices') {
+    try {
+      const conf = loadDevicesConfig();
+      const list = await getWsapi().devices();
+      const devices = list.map(d => {
+        const key = String(d.no);
+        const configured = !!(conf.devices[key] || conf.devices[d.deviceId]);
+        const cfg = conf.devices[key] || conf.devices[d.deviceId] || conf.defaults;
+        return { ...d, config: cfg, configured };
+      });
+      return json(res, 200, { ok: true, devices, defaults: conf.defaults });
+    } catch (e) {
+      return json(res, 503, { ok: false, error: e.message });
+    }
+  }
+
+  if (req.method === 'GET' && p === '/api/status') {
+    return json(res, 200, {
+      running: state.running,
+      total: state.total, done: state.done, ok: state.ok, fail: state.fail,
+      skipped: state.skipped,
+      accountsOk: state.accountsOk, accountsFail: state.accountsFail,
+      current: Array.from(state.current.entries()).map(([deviceId, v]) => ({ deviceId, ...v }))
+    });
+  }
+
+  if (req.method === 'GET' && p === '/api/log') {
+    const since = Number(u.searchParams.get('since') || 0);
+    return json(res, 200, { ok: true, entries: logs.filter(e => e.seq > since) });
+  }
+
+  if (req.method === 'GET' && p === '/api/events') {
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-store',
+      Connection: 'keep-alive'
+    });
+    res.write('retry: 2000\n\n');
+    sseClients.add(res);
+    const ping = setInterval(() => { try { res.write(': ping\n\n'); } catch (e) {} }, 15000);
+    req.on('close', () => { clearInterval(ping); sseClients.delete(res); });
+    return;
+  }
+
+  if (req.method === 'POST' && p === '/api/run') {
+    try {
+      const body = await readBody(req);
+      const action = body.action || 'openlike';
+      const ids = Array.isArray(body.deviceIds) ? body.deviceIds : [];
+      const conc = Number(body.concurrency || 1);
+      if (!ids.length) return json(res, 400, { ok: false, error: 'Sin dispositivos' });
+      if (!['open', 'like', 'openlike', 'profileloop'].includes(action)) {
+        return json(res, 400, { ok: false, error: 'Acción inválida' });
+      }
+
+      const deviceConfigs = body.deviceConfigs && typeof body.deviceConfigs === 'object' &&
+        !Array.isArray(body.deviceConfigs) ? body.deviceConfigs : {};
+      const onlyAccounts = normalizeOnlyAccounts(body.onlyAccounts);
+      const onlyByDevRaw = body.onlyAccountsByDevice && typeof body.onlyAccountsByDevice === 'object' &&
+        !Array.isArray(body.onlyAccountsByDevice) ? body.onlyAccountsByDevice : {};
+      const onlyAccountsByDevice = {};
+      for (const [k, v] of Object.entries(onlyByDevRaw)) {
+        const list = normalizeOnlyAccounts(v);
+        if (list.length) onlyAccountsByDevice[k] = list;
+      }
+      const opts = {
+        profile: String(body.profile || '').trim().replace(/^@/, ''),
+        returnToStart: body.returnToStart !== false,
+        maxAccounts: normalizeMaxAccounts(body.maxAccounts),
+        browser: String(body.browser || 'brave').toLowerCase() === 'firefox' ? 'firefox' : 'brave',
+        navMode: String(body.navMode || 'direct').toLowerCase() === 'xsearch' ? 'xsearch' : 'direct',
+        postUrl: String(body.postUrl || '').trim()
+          .replace(/[?#].*$/, '')
+          .replace(/\/photo\/\d+$/, '')
+          .replace(/\/$/, ''),
+        deviceConfigs,
+        onlyAccounts,
+        onlyAccountsByDevice,
+        pace: normalizePace(body.pace)
+      };
+      if (action === 'profileloop') {
+        if (opts.profile && !/^[A-Za-z0-9_]{1,15}$/.test(opts.profile)) {
+          return json(res, 400, { ok: false, error: 'Nombre de perfil no válido' });
+        }
+        for (const v of Object.values(deviceConfigs)) {
+          if (!v || v.profile == null) continue;
+          const p = String(v.profile).trim().replace(/^@/, '');
+          if (p && !/^[A-Za-z0-9_]{1,15}$/.test(p)) {
+            return json(res, 400, { ok: false, error: 'Perfil por dispositivo no válido' });
+          }
+        }
+      }
+      if (opts.postUrl && !/^https?:\/\/(www\.)?(x|twitter)\.com\/[A-Za-z0-9_]+\/status\/\d+$/i.test(opts.postUrl)) {
+        return json(res, 400, { ok: false, error: 'URL de post no válida' });
+      }
+
+      if (state.running) return json(res, 409, { ok: false, error: 'Ya hay una tarea en curso' });
+
+      runBatch(action, ids, conc, opts).catch(e => {
+        state.running = false;
+        log('err', 'Error de lote: ' + e.message);
+        broadcast({
+          type: 'done', ok: state.ok, fail: state.fail, skipped: state.skipped,
+          accountsOk: state.accountsOk, accountsFail: state.accountsFail,
+          total: state.total, stopped: false
+        });
+      });
+      return json(res, 202, { ok: true, accepted: true });
+    } catch (e) {
+      return json(res, 400, { ok: false, error: e.message });
+    }
+  }
+
+  if (req.method === 'POST' && p === '/api/stop') {
+    state.stop = true;
+    log('warn', 'Detención solicitada');
+    return json(res, 200, { ok: true });
+  }
+
+  if (req.method === 'GET' && p === '/api/shot') {
+    const id = u.searchParams.get('deviceId');
+    if (!id) return json(res, 400, { ok: false, error: 'Falta deviceId' });
+    try {
+      const r = await adb(['-s', id, 'exec-out', 'screencap', '-p'], {
+        encoding: 'buffer', maxBuffer: 30 * 1024 * 1024
+      });
+      res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' });
+      res.end(r.stdout);
+    } catch (e) {
+      res.writeHead(500); res.end('Error de captura');
+    }
+    return;
+  }
+
+  res.writeHead(404);
+  res.end('No encontrado');
+}
+
+module.exports = { json, readBody, handler };

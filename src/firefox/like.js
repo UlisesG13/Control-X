@@ -1,0 +1,314 @@
+﻿'use strict';
+
+// Firefox: abrir la publicacion, localizar el corazon rosa y dar Like.
+
+const {
+  ffAdb, ffDump, ffDumpNoPromo, ffNavigate, ffPageUrl, ffFindNode, ffFindTimestamp,
+  ffFindLike, ffIsPinned, ffKey, ffTap, ffCenter, ffBounds, ffText, ffDesc
+} = require('./ui');
+const { ffCheckSuspension } = require('./accounts');
+const { adb } = require('../core/adb');
+const { sleep } = require('../core/util');
+const { sleepStop, throwIfStopped, skipError } = require('../core/errors');
+const { classifySuspension } = require('../core/suspension');
+async function ffOpenLatestPost(deviceId, profile) {
+  throwIfStopped();
+  await ffNavigate(deviceId, 'https://x.com/' + profile);
+  await sleep(5000);
+
+  // Mejora 3: suspensión en el perfil, antes de abrir el post y dar Like.
+  const sus = await ffCheckSuspension(deviceId, 'prof_sus');
+  if (sus) throw skipError(sus.kind);
+
+  let target = null;
+  for (let attempt = 0; attempt < 4 && !target; attempt++) {
+    await ffKey(deviceId, 93);
+    await sleep(6000);
+    const xml = await ffDump(deviceId, 'prof', true);
+    const posts = ffNodes(xml)
+      .filter(n => {
+        const t = ffAttr(n, 'text') || '';
+        return t.length > 60 && ffAttr(n, 'class') === 'android.view.View' && ffAttr(n, 'clickable') === 'true';
+      })
+      .map(n => ({ text: ffText(n), bounds: ffBounds(n) }))
+      .filter(p => p.bounds && p.bounds.y1 >= 0 && p.bounds.y2 > p.bounds.y1 + 100);
+    const latest = posts
+      .filter(p => !ffIsPinned(p.text))
+      .sort((a, b) => a.bounds.y1 - b.bounds.y1)[0];
+    if (!latest) continue;
+    const ts = ffFindTimestamp(xml, latest.bounds);
+    if (ts) target = { post: latest, ts };
+  }
+  if (!target) throw new Error('No pude localizar la última publicación no fijada');
+
+  const c = ffCenter(target.ts);
+  await ffTap(deviceId, c.x, c.y);
+  await sleep(8000);
+  return target;
+}
+
+// En la pagina del post, baja hasta el Like y lo pulsa si hace falta.
+// (Respaldo por arbol; el flujo principal usa la URL y el corazon por color.)
+async function ffLikePost(deviceId) {
+  throwIfStopped();
+  // Antes de tocar el Like: comprobar suspensión/rate limit en la página del post.
+  const sus = await ffCheckSuspension(deviceId, 'like_sus');
+  if (sus) throw skipError(sus.kind);
+
+  let xml = '';
+  let like = null;
+  for (let i = 0; i < 4 && !like; i++) {
+    await ffKey(deviceId, 93);
+    await sleep(5000);
+    xml = await ffDump(deviceId, 'post', true);
+    like = ffFindLike(xml);
+  }
+  if (!like) throw new Error('No encontré el botón de Like en la publicación');
+
+  const url = ffPageUrl(xml);
+  if (url && !/\/status\//.test(url)) {
+    throw new Error('No se abrió la publicación (url: ' + url + ')');
+  }
+
+  const before = ffAttr(like, 'text') || '';
+  if (/Liked$/.test(before)) return { already: true, before };
+
+  let c = ffCenter(like);
+  await ffTap(deviceId, c.x, c.y);
+  await sleep(4500);
+  xml = await ffDump(deviceId, 'post2');
+  like = ffFindLike(xml);
+  let after = like ? ffAttr(like, 'text') : null;
+
+  if (!after || !/Liked$/.test(after)) {
+    // Un reintento por si el primer tap se perdió.
+    if (like) {
+      c = ffCenter(like);
+      await ffTap(deviceId, c.x, c.y);
+      await sleep(4500);
+      xml = await ffDump(deviceId, 'post3');
+      like = ffFindLike(xml);
+      after = like ? ffAttr(like, 'text') : null;
+    }
+  }
+  if (!after || !/Liked$/.test(after)) {
+    // Última comprobación: si X suspendió la cuenta, el aviso puede haber
+  // aparecido después del toque. Se omite en vez de contarla como fallo.
+  const susFin = await ffCheckSuspension(deviceId, 'post_sus_fin');
+  if (susFin) throw skipError(susFin.kind);
+  throw new Error('X rechazó el Like (posible cuenta suspendida)');
+  }
+  return { already: false, before, after };
+}
+
+// Captura la pantalla en bruto (RGBA) para leer el color del corazon sin depender
+// del arbol de accesibilidad, que en Firefox se queda congelado tras el scroll.
+async function ffScreenshot(deviceId) {
+  const r = await adb(['-s', deviceId, 'exec-out', 'screencap'], {
+    encoding: 'buffer', maxBuffer: 40 * 1024 * 1024, timeout: 45000
+  });
+  return r.stdout;
+}
+
+// Detecta la barra de acciones de X por su patrón de 5 iconos:
+// responder, repost, Like, guardar y compartir. Así no depende de una
+// coordenada fija ni de que la publicación tenga una altura concreta.
+// Devuelve el centro del corazón y si está rosa (Like ya dado).
+function ffHeartState(buf) {
+  if (!buf || buf.length < 16) throw new Error('Captura de pantalla vacía');
+  const w = buf.readUInt32LE(0);
+  const h = buf.readUInt32LE(4);
+  const need = w * h * 4;
+  const off = buf.length >= 16 + need ? 16 : 12;
+  if (buf.length < off + need) throw new Error('Captura de pantalla no válida');
+
+  const xs = [0.09, 0.29, 0.50, 0.70, 0.90].map(f => Math.round(w * f));
+  const halfW = Math.max(10, Math.round(w * 0.026));
+  const halfH = Math.max(10, Math.round(h * 0.012));
+  const step = Math.max(1, Math.round(w / 540)); // 2 en pantallas de 1080 px
+  const isGray = (r, g, b) =>
+    Math.abs(r - 0x53) <= 22 && Math.abs(g - 0x64) <= 22 && Math.abs(b - 0x71) <= 22;
+  const isPink = (r, g, b) => r >= 200 && g <= 100 && b >= 110 && b <= 190;
+  // Si la cuenta ya reposteó o guardó la publicación, X pinta ese icono de
+  // verde o azul. La barra es la misma: hay que reconocerla igual, o el Like
+  // falla en cuanto el post tiene un repost previo.
+  const isGreen = (r, g, b) => r <= 90 && g >= 150 && b >= 90 && b <= 170;
+  const isBlue = (r, g, b) => r <= 90 && g >= 120 && g <= 180 && b >= 200;
+
+  let best = null;
+  const yStart = Math.max(halfH + 2, Math.round(h * 0.15));
+  const yEnd = Math.min(h - halfH, Math.round(h * 0.92));
+  for (let y = yStart; y <= yEnd; y += 2) {
+    const counts = [0, 0, 0, 0, 0];
+    for (let k = 0; k < 5; k++) {
+      for (let yy = y - halfH; yy <= y + halfH; yy += step) {
+        let p = off + (yy * w + xs[k] - halfW) * 4;
+        for (let xx = xs[k] - halfW; xx <= xs[k] + halfW; xx += step, p += step * 4) {
+          const r = buf[p], g = buf[p + 1], b = buf[p + 2];
+          const ok = k === 2
+            ? (isGray(r, g, b) || isPink(r, g, b))
+            : (isGray(r, g, b) || isPink(r, g, b) || isGreen(r, g, b) || isBlue(r, g, b));
+          if (ok) counts[k]++;
+        }
+      }
+    }
+    const min = Math.min(...counts);
+    if (min < 60) continue; // los 5 iconos deben tener tinta
+    const score = min + counts[2];
+    if (!best || score > best.score) best = { y, counts, min, score };
+  }
+
+  if (!best) {
+    return {
+      found: false, liked: false, count: 0, pink: 0,
+      x: Math.round(w / 2), y: Math.round(h / 2), w, h
+    };
+  }
+
+  // El corazón está en la caja central. Solo se cuenta rosa ahí, no en el
+  // contador ("447") ni en la imagen.
+  let pink = 0;
+  for (let yy = best.y - halfH; yy <= best.y + halfH; yy += step) {
+    let p = off + (yy * w + xs[2] - halfW) * 4;
+    for (let xx = xs[2] - halfW; xx <= xs[2] + halfW; xx += step, p += step * 4) {
+      if (isPink(buf[p], buf[p + 1], buf[p + 2])) pink++;
+    }
+  }
+  return {
+    found: true,
+    liked: pink >= 20,
+    count: best.counts[2],
+    pink,
+    x: xs[2],
+    y: best.y,
+    w, h
+  };
+}
+
+async function ffOpenPostPage(deviceId, postUrl) {
+  let lastErr = null;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    throwIfStopped();
+    await ffNavigate(deviceId, postUrl);
+    await sleepStop(attempt === 1 ? 6500 : 9000);
+
+    // Verificar la URL antes de desplazar: el árbol se congela al hacer scroll.
+    const xml = await ffDump(deviceId, 'posturl' + attempt);
+    const url = ffPageUrl(xml);
+    if (!url || !/\/status\/\d+/.test(url)) {
+      lastErr = new Error('No se abrió la publicación (url: ' + (url || 'desconocida') + ')');
+      continue;
+    }
+
+    // Si la cuenta está suspendida, el aviso puede tapar la publicación y
+    // hacer que nunca aparezca la barra de acciones. Se comprueba antes de
+    // desplazar para clasificarlo como omitida, no como fallo.
+    const sus = await ffCheckSuspension(deviceId, 'post_sus_early' + attempt);
+    if (sus) throw skipError(sus.kind);
+
+    // En Firefox Android, PAGE_DOWN y los swipes no desplazan esta vista;
+    // DPAD_DOWN (keyevent 20) sí. Pero un aviso de Firefox (traducción, VPN,
+    // sincronización) puede aparecer DESPUÉS de cargar y taparlo todo: se
+    // revisa y se cierra cada pocas pulsaciones antes de seguir bajando.
+    for (let i = 0; i < 30; i++) {
+      throwIfStopped();
+      if (i % 3 === 0) {
+        try { await ffDumpNoPromo(deviceId, 'postloop' + i); } catch (e) { /* seguimos */ }
+      }
+      const buf = await ffScreenshot(deviceId);
+      const st = ffHeartState(buf);
+      if (st.found) return { url, state: st };
+      await ffKey(deviceId, 20);
+      await sleepStop(700);
+    }
+    lastErr = new Error('No pude llegar a la barra de acciones de la publicación');
+  }
+  throw lastErr || new Error('No pude abrir la publicación');
+}
+
+// El corazón con Like es rosa X (#F91880). Se cuenta solo en la franja
+// central, donde vive el corazón: gris da 0, rosa da cientos.
+function ffPinkLike(buf) {
+  if (!buf || buf.length < 16) return 0;
+  const w = buf.readUInt32LE(0), h = buf.readUInt32LE(4);
+  const need = w * h * 4;
+  const off = buf.length >= 16 + need ? 16 : 12;
+  const x0 = Math.round(w * 0.44), x1 = Math.round(w * 0.58);
+  const y0 = Math.round(h * 0.10), y1 = Math.round(h * 0.90);
+  let n = 0;
+  for (let y = y0; y < y1; y += 2) {
+    for (let x = x0; x < x1; x += 2) {
+      const p = off + (y * w + x) * 4;
+      const r = buf[p], g = buf[p + 1], b = buf[p + 2];
+      if (r >= 230 && g <= 60 && b >= 110 && b <= 160) n++;
+    }
+  }
+  return n;
+}
+
+// Sube al principio de la página (la recarga puede conservar el scroll).
+async function ffScrollTop(deviceId) {
+  for (let i = 0; i < 35; i++) {
+    throwIfStopped();
+    await ffKey(deviceId, 19);
+    await sleep(120);
+  }
+}
+
+// Baja desde la posición actual buscando el corazón rosa. Solo lectura.
+async function ffFindPinkLike(deviceId, maxSteps) {
+  for (let i = 0; i < (maxSteps || 38); i++) {
+    throwIfStopped();
+    const pink = ffPinkLike(await ffScreenshot(deviceId));
+    if (pink >= 150) return { liked: true, pink };
+    await ffKey(deviceId, 20);
+    await sleepStop(450 + Math.floor(Math.random() * 300));
+  }
+  return { liked: false, pink: 0 };
+}
+
+async function ffLikePostVisual(deviceId, postUrl) {
+  // 1) Abrir la publicación y comprobar suspensión.
+  await ffNavigate(deviceId, postUrl);
+  await sleepStop(7000);
+  let sus = await ffCheckSuspension(deviceId, 'post_sus');
+  if (sus) throw skipError(sus.kind);
+
+  // 2) ¿Ya tiene Like? Vía rápida: 16 pasos (la barra de estos posts aparece
+  // antes). Si no aparece, se hace la comprobación larga más abajo.
+  await ffScrollTop(deviceId);
+  let st = await ffFindPinkLike(deviceId, 16);
+  if (st.liked) return { already: true, before: `corazón rosa (${st.pink} px)`, url: postUrl };
+
+  // 3) Dar Like con el atajo de teclado de X. Funciona sin tocar la
+  // pantalla, así que no se pulsa un enlace por error. El atajo alterna,
+  // por eso antes se comprobó que NO hubiera Like. Se sube al principio
+  // para que el post enfocado sea el principal, no una respuesta.
+  throwIfStopped();
+  await ffScrollTop(deviceId);
+  await sleep(800 + Math.floor(Math.random() * 1600));
+  await ffAdb(deviceId, ['shell', 'input', 'text', 'l']);
+  await sleep(2200);
+  sus = await ffCheckSuspension(deviceId, 'post_sus1');
+  if (sus) throw skipError(sus.kind);
+
+  // 4) Verificación rápida: ya estamos arriba; el corazón debe estar rosa.
+  st = await ffFindPinkLike(deviceId, 16);
+  if (st.liked) return { already: false, after: `corazón rosa (${st.pink} px)`, url: postUrl };
+
+  // 5) Respaldo para posts largos: recargar y buscar más abajo.
+  await ffNavigate(deviceId, postUrl);
+  await sleepStop(5000);
+  await ffScrollTop(deviceId);
+  st = await ffFindPinkLike(deviceId, 34);
+  if (st.liked) return { already: false, after: `corazón rosa (${st.pink} px)`, url: postUrl };
+
+  sus = await ffCheckSuspension(deviceId, 'post_sus_fin');
+  if (sus) throw skipError(sus.kind);
+  throw new Error('No pude confirmar el Like en Firefox');
+}
+
+module.exports = {
+  ffOpenLatestPost, ffLikePost, ffScreenshot, ffHeartState, ffOpenPostPage,
+  ffPinkLike, ffScrollTop, ffFindPinkLike, ffLikePostVisual
+};

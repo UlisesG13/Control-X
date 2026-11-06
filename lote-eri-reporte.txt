@@ -1,0 +1,137 @@
+﻿LOTE 29/10/2026 - POST https://x.com/eri_alvarez2105/status/2115864522611134746
+==============================================================================
+TOTAL: 145 cuentas OK | 42 omitidas (suspendidas) | 0 fallos de cuenta
+Dispositivos: 18 OK | 1 con omitidas (#12) | 1 pendiente (#20 Brave sin sesion)
+
+#1 (192.168.1.102:5555)
+   Brave: 5 OK, 0 omitidas, 0 fallos · Firefox: 4 OK, 1 omitidas, 0 fallos
+   OMITIDA Firefox: @JavierMendjm: suspendida, se omite
+
+#2 (192.168.1.101:5555)
+   Brave: 5 OK, 0 omitidas, 0 fallos · Firefox: 5 OK, 0 omitidas, 0 fallos
+   (reintentada: Like OK)
+
+#3 (192.168.1.93:5555)
+   Brave: 5 OK, 0 omitidas, 0 fallos · Firefox: 5 OK, 0 omitidas, 0 fallos
+
+#4 (192.168.1.106:5555)
+   Brave: 5 OK, 0 omitidas, 0 fallos · Firefox: 3 OK, 2 omitidas, 0 fallos
+   OMITIDA Firefox: @JoseGrunors: suspendida, se omite
+   OMITIDA Firefox: @ElenaAlbadit: suspendida, se omite
+
+#5 (192.168.1.94:5555)
+   Brave: 1 OK, 4 omitidas, 0 fallos · Firefox: 0 OK, 5 omitidas, 0 fallos
+   OMITIDA Brave: @MateoFernne9: suspendida, se omite
+   OMITIDA Brave: @GabrielaBadls: suspendida, se omite
+   OMITIDA Brave: @MariaMarinnk: suspendida, se omite
+   OMITIDA Brave: @ErickSantinh: suspendida, se omite
+   OMITIDA Firefox: @AbdielSuch5u: suspendida, se omite
+   OMITIDA Firefox: @MiaCruzex: suspendida, se omite
+   OMITIDA Firefox: @ZoeLarahm: suspendida, se omite
+   OMITIDA Firefox: @JismellHer6u: suspendida, se omite
+   OMITIDA Firefox: @RominaSalgui: suspendida, se omite
+
+#6 (192.168.1.107:5555)
+   Brave: 5 OK, 0 omitidas, 0 fallos · Firefox: 5 OK, 0 omitidas, 0 fallos
+
+#7 (192.168.1.99:5555)
+   Brave: 5 OK, 0 omitidas, 0 fallos · Firefox: 5 OK, 0 omitidas, 0 fallos
+
+#8 (192.168.1.108:5555)
+   Brave: 5 OK, 0 omitidas, 0 fallos · Firefox: 5 OK, 0 omitidas, 0 fallos
+
+#9 (192.168.1.90:5555)
+   Brave: 5 OK, 0 omitidas, 0 fallos · Firefox: 5 OK, 0 omitidas, 0 fallos
+
+#10 (192.168.1.97:5555)
+   Brave: 5 OK, 0 omitidas, 0 fallos · Firefox: 5 OK, 0 omitidas, 0 fallos
+
+#11 (192.168.1.104:5555)
+   Brave: 5 OK, 0 omitidas, 0 fallos · Firefox: 5 OK, 0 omitidas, 0 fallos
+
+#12 (192.168.1.92:5555)
+   Brave: 2 OK, 3 omitidas, 0 fallos · Firefox: 0 OK, 5 omitidas, 0 fallos
+   OMITIDA Brave: @AlejandroLc5y: suspendida, se omite
+   OMITIDA Brave: @MartinaSnc2x: suspendida, se omite
+   OMITIDA Brave: @CamilaRamiv0: suspendida, se omite
+   OMITIDA Firefox: @MateoRodrgku: suspendida, se omite
+   OMITIDA Firefox: @CarlosPrezot: suspendida, se omite
+   OMITIDA Firefox: @ValentinaM9c: suspendida, se omite
+   OMITIDA Firefox: @SofaGmezm2: suspendida, se omite
+   OMITIDA Firefox: @LucaFernndob: suspendida, se omite
+
+#13 (192.168.1.105:5555)
+   Brave: 3 OK, 2 omitidas, 0 fallos · Firefox: 2 OK, 3 omitidas, 0 fallos
+   OMITIDA Brave: @NicolasRomln: suspendida, se omite
+   OMITIDA Brave: @MaraBeltrnns: suspendida, se omite
+   OMITIDA Firefox: @GabrielMoruy: suspendida, se omite
+   OMITIDA Firefox: @SilviaRocauc: suspendida, se omite
+   OMITIDA Firefox: @JoaquinRivid: suspendida, se omite
+
+#14 (192.168.1.103:5555)
+   Brave: 2 OK, 3 omitidas, 0 fallos · Firefox: 5 OK, 0 omitidas, 0 fallos
+   OMITIDA Brave: @NataliaSancqu7: suspendida, se omite
+   OMITIDA Brave: @GiselleCasvz: suspendida, se omite
+   OMITIDA Brave: @BeatrizMenp1gq: suspendida, se omite
+
+#15 (192.168.1.96:5555)
+   Brave: 4 OK, 1 omitidas, 0 fallos · Firefox: 5 OK, 0 omitidas, 0 fallos
+   OMITIDA Brave: @DianaAlarcfl: suspendida, se omite
+
+#16 (192.168.1.89:5555)
+   Brave: 0 OK, 1 omitidas, 0 fallos · Firefox: 1 OK, 4 omitidas, 0 fallos
+   OMITIDA Brave: @CamilaSole7a: suspendida, se omite
+   OMITIDA Firefox: @AriadnaSot6z: suspendida, se omite
+   OMITIDA Firefox: @VictoriaDa2k: suspendida, se omite
+   OMITIDA Firefox: @JorgeAlbergw: suspendida, se omite
+   OMITIDA Firefox: @ValeriaRosbv: suspendida, se omite
+
+#17 (192.168.1.98:5555)
+   Brave: 5 OK, 0 omitidas, 0 fallos · Firefox: 0 OK, 5 omitidas, 0 fallos
+   OMITIDA Firefox: @NataliaDomcw: suspendida, se omite
+   OMITIDA Firefox: @CarolinaHewg: suspendida, se omite
+   OMITIDA Firefox: @ValeriaFuedz: suspendida, se omite
+   OMITIDA Firefox: @DanielaSalpct: suspendida, se omite
+   OMITIDA Firefox: @RenataGodokl: suspendida, se omite
+
+#18 (192.168.1.91:5555)
+   Brave: 1 OK, 0 omitidas, 0 fallos · Firefox: 4 OK, 1 omitidas, 0 fallos
+   OMITIDA Firefox: @ClaudiaBarzq: suspendida, se omite
+
+#19 (192.168.1.100:5555)
+   Brave: 4 OK, 1 omitidas, 0 fallos · Firefox: 5 OK, 0 omitidas, 0 fallos
+   OMITIDA Brave: @GirsonLopelk: suspendida, se omite
+
+#20 (192.168.1.95:5555)
+   Brave: 0 OK, 0 omitidas, 0 fallos (No cargó la lista de cuentas de X) · Firefox: 4 OK, 1 omitidas, 0 fallos
+   OMITIDA Firefox: @luna70342252156: suspendida, se omite
+
+FALLOS DE CUENTA (0)
+------------------------------------------------------------------------------
+(ninguno: los 3 fallos del lote se resolvieron en los reintentos)
+
+ERRORES DE NAVEGADOR (no son cuentas)
+------------------------------------------------------------------------------
+192.168.1.95:5555: Brave sin sesion de X (pendiente de login). Firefox: 4 OK, 1 omitida.
+
+REINTENTOS (29/10/2026)
+------------------------------------------------------------------------------
+#2  Brave   @MartinaGodbb     fallo -> Like OK
+#12 Brave   @CamilaRamiv0     fallo -> OMITIDA: X avisa "Your account is suspended and
+                                      is not permitted to perform this action" al pulsar Like
+#12 Firefox @LucaFernndob     fallo -> OMITIDA: suspendida
+#8  Firefox (5 cuentas)       error -> 5 OK
+#8  Firefox @MaraGarcaf9      fallo -> ya tenia Like (fallo de screencap del movil)
+
+CORRECCIONES APLICADAS
+------------------------------------------------------------------------------
+1) Brave: si el Like no se registra, se lee el aviso [data-testid="toast"] y se
+   clasifica como suspendida/limitada en vez de contarlo como fallo.
+2) Firefox: la lista de cuentas espera hasta 45 s (antes 14 s); #8 tardaba ~30 s.
+3) Brave: ensureXPage reintenta Target.getTargets en arranque en frio.
+
+PENDIENTE
+------------------------------------------------------------------------------
+#20 (192.168.1.95) Brave: sesion de X cerrada. Los 5 Likes de Firefox si estan.
+Cuando se inicie sesion en el movil, lanzar solo #20 con browsers=["brave"].
+

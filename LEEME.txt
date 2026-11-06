@@ -1,0 +1,214 @@
+﻿CONTROL X - BRAVE (CDP) Y FIREFOX (ACCESIBILIDAD)
+=================================================
+
+Qué hace
+--------
+Abre X (x.com) en Brave y en Firefox, en ese orden, en cada móvil configurado,
+hace scroll y pulsa Like en una publicación. Verifica que el Like se registró
+y lo anota en el registro.
+
+En cada navegador recorre sus cuentas una por una: cambia de cuenta, abre la
+publicación, da Like si aún no lo tiene, vuelve al feed y pasa a la siguiente.
+Al terminar, vuelve a la cuenta con la que empezó. El resultado del móvil suma
+lo hecho en Brave y en Firefox.
+
+No instala nada, no publica nada y no escribe credenciales. Solo da Like.
+
+
+Requisitos
+----------
+1. CXT Group Control abierto (de ahí salen los dispositivos y sus números #n).
+2. Brave y Firefox instalados en cada móvil, ambos con la sesión de X ya
+   iniciada. Cada navegador tiene sus propias cuentas: no se comparten entre sí.
+3. Node.js instalado en el PC (ya lo tienes).
+4. Los móviles conectados por adb (la app los muestra online).
+
+
+Cómo se arranca
+---------------
+Doble clic en:  iniciar.bat
+
+Se abre una ventana negra (el puente) y el panel en el navegador:
+  http://127.0.0.1:8787/
+
+Deja la ventana negra abierta mientras usas el panel.
+Para cerrar todo: cierra la ventana negra.
+
+
+Cómo se usa
+-----------
+1. Abre el panel y pega el link de la publicación.
+2. Pulsa "Dar Like". No hay que elegir navegador ni dispositivos: se usan los
+   20 equipos de devices.json y cada uno recorre Brave y luego Firefox.
+3. Mientras corre, el botón cambia a "Detener" y aparece la barra de progreso
+   (equipos terminados). Arriba se ven tres contadores: cuentas OK, omitidas
+   (suspendidas o sin Like posible) y fallos. "Detener" corta en 1-2 s: los
+   equipos en curso quedan como "Detenido", no como fallo.
+4. Cada equipo es una tarjeta con dos filas, Brave y Firefox, y sus cuentas:
+   "5 OK · 0 omit. · 0 fallos". El borde y la etiqueta cambian a Listo,
+   Con omitidas, Con error o Ejecutando.
+5. El registro enseña el detalle de cada navegador, con hora y color por nivel.
+6. Se procesan hasta 6 móviles a la vez (o todos, si hay menos), con pausas
+   aleatorias entre cuentas para reducir el riesgo de que X banee cuentas.
+7. Si hay cuentas suspendidas, con sesión caducada o un navegador bloqueado
+   por Cloudflare, el equipo queda en amarillo ("Con omitidas"), no en rojo.
+   El apartado "Cuentas baneadas / omitidas" lista cada caso con el número de
+   equipo, el navegador (B/F) y el motivo.
+8. Velocidad (selector del panel):
+   - Rápida: 10 equipos a la vez, pausas de 0,8-2,5 s. Más riesgo de baneo.
+   - Normal: 6 a la vez, pausas de 5-14 s (equilibrio).
+   - Prudente: 3 a la vez, pausas de 12-28 s. Menor riesgo.
+   El panel envía el ritmo al puente junto con el lote.
+9. Cola de publicaciones: despliega "Cola de publicaciones" y pega más
+   links (uno por línea). Se ejecutan en orden después del principal, con la
+   misma velocidad y los mismos equipos.
+10. Selección: casillas en cada equipo y botones Brave/Firefox para elegir qué
+    se ejecuta. "Todos/Ninguno" marca o desmarca todos los equipos.
+11. Tiempo: durante el lote se muestra el reloj, el tiempo estimado que queda
+    y las cuentas por minuto.
+12. Reintentar fallos: al terminar, si hay equipos en rojo, aparece el botón
+    "Reintentar fallos" para relanzar solo esos equipos.
+13. Cuentas por equipo: despliega "Cuentas" en cada tarjeta para ver cada
+    @cuenta con su estado (OK, ya tenía Like, omitida o fallo).
+14. CSV: descarga el detalle de cuentas por equipo y navegador.
+15. Aviso al terminar: notificación del navegador cuando acaba la cola.
+
+Cada móvil usa todas las cuentas de cada navegador (maxAccounts: 0). Si una
+cuenta está suspendida, se omite y se sigue con la siguiente; no se detiene el
+lote. Las cuentas se leen del navegador en cada ejecución: si banean una, se
+reemplaza en el propio navegador y el panel la detecta sola.
+
+La primera vez, Firefox puede mostrar avisos de bienvenida (traducciones, VPN,
+sincronización). El puente los cierra solo y espera hasta 15 s a que aparezca
+la barra de direcciones; no hace falta preparar cada móvil a mano.
+
+devices.json es la única fuente de verdad: ahí se define qué navegadores
+recorre cada móvil ("browsers": ["brave", "firefox"] en defaults) y el resto
+de su configuración.
+
+
+Qué necesita cada móvil la primera vez
+--------------------------------------
+- Brave y Firefox abiertos al menos una vez y sin pantallas pendientes
+  (bienvenida, términos, elección de buscador). Los avisos de Firefox
+  (traducciones, VPN, sincronización) se cierran solos.
+- Sesión de X iniciada en los dos navegadores. Si no lo está, el panel avisa:
+  "Brave no tiene sesión iniciada en X" o "Firefox no tiene cuentas de X".
+- En Firefox, las cuentas se cambian desde x.com/account/switch. La cuenta
+  actual aparece la primera, sin botón "Switch to".
+
+
+Cómo funciona (para que no haya sorpresas)
+------------------------------------------
+En Brave, el contenido web no aparece en el árbol de accesibilidad de Android,
+así que pulsar por coordenadas sería a ciegas. En su lugar:
+
+  panel/       --HTTP/SSE-->  puente.js  --adb-->  móvil
+                                  |
+                                  +--CDP (DevTools)-->  Brave
+
+Por cada dispositivo se crea un túnel adb al DevTools de Brave, se busca la
+pestaña de x.com, se lee el DOM y se pulsa el botón [data-testid="like"].
+Después se comprueba que cambió a [data-testid="unlike"]. Si Brave acaba de
+arrancar y aún no tiene pestañas, se reintenta Target.getTargets y, si hace
+falta, se abre x.com por intent. Si el Like no se registra, se lee el aviso
+[data-testid="toast"]: cuando X dice "Your account is suspended...", la cuenta
+se cuenta como omitida (suspendida), no como fallo.
+
+Firefox en Android no expone CDP. En su caso el puente usa el árbol de
+accesibilidad de Android (uiautomator) para leer las cuentas y cambiar de
+cuenta, y la captura de pantalla para comprobar el Like:
+
+  1. Abre x.com/account/switch y lee las cuentas y la actual. X puede tardar
+     hasta ~30 s en pintar la lista: se espera hasta 45 s antes de darla por
+     fallida.
+  2. Para cambiar de cuenta, toca la fila "Switch to @handle" y verifica el
+     cambio volviendo a leer la página de cuentas.
+  3. Abre la publicación y comprueba si ya tiene Like: baja con DPAD_DOWN y
+     cuenta los píxeles del rosa de X (#F91880) en la franja central. Gris da
+     0; rosa da cientos. Cada pocas pulsaciones revisa y cierra los avisos de
+     Firefox (traducciones, VPN, sincronización).
+  4. Si no está rosa, envía el atajo de teclado "l": X da Like al post abierto
+     sin tocar coordenadas, así que no se pulsa un enlace por error. Después
+     recarga la publicación y verifica que el corazón quedó rosa.
+
+La comprobación por color no depende del árbol de accesibilidad, que en
+Firefox se queda congelado tras algunos desplazamientos.
+
+Cada dispositivo ejecuta primero Brave y después Firefox con el mismo link.
+El resumen del móvil suma OK, omitidas y fallos de los dos navegadores; si un
+navegador falla, el otro se intenta igualmente.
+
+
+Solución de problemas
+---------------------
+"No se pudo leer la lista"      -> CXT Group Control está cerrado.
+"Brave no expone DevTools"      -> Brave no arrancó o se cerró. Reintenta.
+"No se abrió x.com"             -> Brave pide configuración inicial o no tiene
+                                   red. Ábrelo a mano una vez en ese móvil.
+"Brave no tiene sesión iniciada"-> Inicia sesión en X en ese móvil.
+"No encontré el botón de Like"  -> La cuenta no tiene publicaciones cargadas o
+                                   X cambió el diseño. Prueba "Abrir X" y mira
+                                   la captura.
+"El Like no se registró"        -> X rechazó el clic (a veces pasa si la
+                                   publicación se borra). Reintenta.
+"No cargó la lista de cuentas"  -> Brave no tiene sesión en X o la página de
+                                   cuentas no cargó. Abre X a mano y reintenta.
+"El cambio no se aplicó"        -> X no completó el cambio de cuenta. Reintenta;
+                                   comprueba que esa cuenta siga en Brave.
+"No pude leer la cuenta actual" -> El menú de cuenta no abrió. Reintenta.
+"El perfil @... no mostró publicaciones" -> El perfil no cargó o no tiene
+                                   publicaciones visibles. Prueba "Abrir X" y
+                                   mira la captura.
+"X rechazó el Like (posible cuenta suspendida)" -> La cuenta está suspendida:
+                                   X muestra un aviso azul abajo que no sale en
+                                   el árbol de accesibilidad. No se puede dar
+                                   Like con esa cuenta; usa otra o reactívala.
+"Firefox no tiene cuentas de X" -> Inicia sesión en X en Firefox en ese móvil.
+"No encontré @... en la lista de cuentas" -> La cuenta ya no está en Firefox o
+                                   la página de cuentas no cargó. Reintenta.
+"No encontré la barra de direcciones de Firefox" -> Firefox sigue arrancando o
+                                   un aviso tapa la barra. El puente espera 15 s
+                                   y cierra los avisos; si persiste, abre
+                                   Firefox a mano una vez en ese móvil.
+"No cargó la lista de cuentas de X en Firefox" -> Firefox no tiene sesión en X
+                                   o la página de cuentas no cargó. Abre X a
+                                   mano en Firefox y reintenta.
+"No pude localizar la última publicación no fijada" -> El perfil no cargó o
+                                   cambió el diseño. Abre el perfil a mano y
+                                   comprueba que se ven publicaciones.
+
+Si el puerto 8787 está ocupado, el puente usa 8788, 8789... y abre el panel
+en el puerto correcto automáticamente.
+
+
+Archivos
+--------
+panel/        Interfaz separada: index.html (estructura), styles.css (estilos)
+              y app.js (lógica). Se sirve desde el puente.
+src/core/     Núcleo del puente: config, errors, logger, state, adb, wsapi,
+              suspension y appstate.
+src/brave/    Flujo de Brave: CDP, cuentas, suspensión y Like.
+src/firefox/  Flujo de Firefox: UI, cuentas, Like y verificación.
+src/batch/    Lote: un dispositivo (device.js) y la cola con concurrencia
+              y ritmo (runner.js).
+src/http/     Servidor HTTP y API: server.js (arranque, puerto, panel) y
+              api.js (rutas, SSE, estáticos).
+puente.js    Entrada fina: arranca el servidor de src/http/server.js.
+devices.json Configuración por móvil: navegadores, cuentas máximas y perfil.
+iniciar.bat  Arranca el puente y abre el panel.
+LEEME.txt    Este archivo.
+
+Arquitectura
+------------
+puente.js es la entrada fina: solo arranca el servidor.
+El núcleo está en src/core/:
+  config.js, errors.js, logger.js, state.js, adb.js, wsapi.js,
+  suspension.js, appstate.js.
+Brave está en src/brave/ (cdp.js, accounts.js, flow.js).
+Firefox está en src/firefox/ (ui.js, accounts.js, like.js, flow.js).
+El lote está en src/batch/ (device.js, runner.js).
+El servidor y la API están en src/http/ (server.js, api.js).
+El panel está en panel/ (index.html, styles.css, app.js) y se sirve estático.
+Arquitectura por etapas completa: no hay dependencias ni build.
+

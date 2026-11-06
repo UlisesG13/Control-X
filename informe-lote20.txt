@@ -1,0 +1,155 @@
+ESTADO FINAL (29/10/2026)
+=========================
+19 de 20 dispositivos completos en Brave + Firefox. #20 solo pendiente en
+Brave: la sesión de X está cerrada y hay que iniciarla a mano en el móvil.
+
+Corrección aplicada después del lote: el detector de la barra de acciones de
+Firefox exigía 5 iconos grises o rosas. Si la cuenta ya había reposteado la
+publicación, el icono de repost sale VERDE y la barra no se detectaba: el Like
+sí se había dado, pero se reportaba como fallo. Ahora el detector acepta verde
+(repost) y azul (guardado).
+
+Reintentos del 28-29/10 (Firefox, solo la cuenta que había fallado):
+  #13 @JoaquinRivid     -> ya tenía Like
+  #16 @JorgeAlbergw     -> ya tenía Like
+  #17 @NataliaDomcw     -> ya tenía Like
+  #20 @luna70342252156  -> ya tenía Like
+  #20 @MendozaSof73245  -> ya tenía Like
+  Resultado: 5 OK, 0 omitidas, 0 fallos.
+
+#8 Firefox se marcó "err" en el lote, pero el registro muestra 5 OK: son 5 OK.
+
+PENDIENTE
+  #20 Brave (192.168.1.95): x.com/account/switch redirige al login. Iniciar
+  sesión en X en Brave en ese móvil y relanzar solo #20 Brave.
+
+HISTÓRICO DEL LOTE ORIGINAL (23:49-01:48)
+=========================================
+REPORTE POR DISPOSITIVO Y NAVEGADOR
+===================================
+#1 Brave: 5 OK, 0 omitidas, 0 fallos de 5
+#1 Firefox: 4 OK, 1 omitidas, 0 fallos de 5
+   OMITIDA: @JavierMendjm: suspendida, se omite
+#2 Brave: 5 OK, 0 omitidas, 0 fallos de 5
+#2 Firefox: 5 OK, 0 omitidas, 0 fallos de 5
+#3 Brave: 5 OK, 0 omitidas, 0 fallos de 5
+#3 Firefox: 5 OK, 0 omitidas, 0 fallos de 5
+#4 Brave: 5 OK, 0 omitidas, 0 fallos de 5
+#4 Firefox: 3 OK, 2 omitidas, 0 fallos de 5
+   OMITIDA: @JoseGrunors: suspendida, se omite
+   OMITIDA: @ElenaAlbadit: suspendida, se omite
+#5 Brave: 1 OK, 4 omitidas, 0 fallos de 5
+   OMITIDA: @GabrielaBadls: suspendida, se omite
+   OMITIDA: @ErickSantinh: suspendida, se omite
+   OMITIDA: @MariaMarinnk: suspendida, se omite
+   OMITIDA: @MateoFernne9: suspendida, se omite
+#5 Firefox: 0 OK, 5 omitidas, 0 fallos de 5
+   OMITIDA: @AbdielSuch5u: suspendida, se omite
+   OMITIDA: @MiaCruzex: suspendida, se omite
+   OMITIDA: @ZoeLarahm: suspendida, se omite
+   OMITIDA: @JismellHer6u: suspendida, se omite
+   OMITIDA: @RominaSalgui: suspendida, se omite
+#6 Brave: 5 OK, 0 omitidas, 0 fallos de 5
+#6 Firefox: 5 OK, 0 omitidas, 0 fallos de 5
+#7 Brave: 5 OK, 0 omitidas, 0 fallos de 5
+#7 Firefox: 5 OK, 0 omitidas, 0 fallos de 5
+#8 Brave: 5 OK, 0 omitidas, 0 fallos de 5
+#9 Brave: 5 OK, 0 omitidas, 0 fallos de 5
+#9 Firefox: 5 OK, 0 omitidas, 0 fallos de 5
+#10 Brave: 5 OK, 0 omitidas, 0 fallos de 5
+#10 Firefox: 5 OK, 0 omitidas, 0 fallos de 5
+#11 Brave: 5 OK, 0 omitidas, 0 fallos de 5
+#11 Firefox: 5 OK, 0 omitidas, 0 fallos de 5
+#12 Brave: 3 OK, 2 omitidas, 0 fallos de 5
+   OMITIDA: @AlejandroLc5y: suspendida, se omite
+   OMITIDA: @MartinaSnc2x: suspendida, se omite
+#12 Firefox: 0 OK, 5 omitidas, 0 fallos de 5
+   OMITIDA: @MateoRodrgku: suspendida, se omite
+   OMITIDA: @LucaFernndob: suspendida, se omite
+   OMITIDA: @CarlosPrezot: suspendida, se omite
+   OMITIDA: @ValentinaM9c: suspendida, se omite
+   OMITIDA: @SofaGmezm2: suspendida, se omite
+#13 Brave: 3 OK, 2 omitidas, 0 fallos de 5
+   OMITIDA: @MaraBeltrnns: suspendida, se omite
+   OMITIDA: @NicolasRomln: suspendida, se omite
+#13 Firefox: 2 OK, 2 omitidas, 1 fallos de 5
+   OMITIDA: @GabrielMoruy: suspendida, se omite
+   OMITIDA: @SilviaRocauc: suspendida, se omite
+   FALLO:   @JoaquinRivid: No pude llegar a la barra de acciones de la publicación
+#14 Brave: 2 OK, 3 omitidas, 0 fallos de 5
+   OMITIDA: @NataliaSancqu7: suspendida, se omite
+   OMITIDA: @BeatrizMenp1gq: suspendida, se omite
+   OMITIDA: @GiselleCasvz: suspendida, se omite
+#14 Firefox: 5 OK, 0 omitidas, 0 fallos de 5
+#15 Brave: 4 OK, 1 omitidas, 0 fallos de 5
+   OMITIDA: @DianaAlarcfl: suspendida, se omite
+#15 Firefox: 5 OK, 0 omitidas, 0 fallos de 5
+#16 Brave: 0 OK, 1 omitidas, 0 fallos de 1
+   OMITIDA: @CamilaSole7a: suspendida, se omite
+#16 Firefox: 1 OK, 3 omitidas, 1 fallos de 5
+   OMITIDA: @AriadnaSot6z: suspendida, se omite
+   OMITIDA: @VictoriaDa2k: suspendida, se omite
+   OMITIDA: @ValeriaRosbv: suspendida, se omite
+   FALLO:   @JorgeAlbergw: No pude llegar a la barra de acciones de la publicación
+#17 Brave: 5 OK, 0 omitidas, 0 fallos de 5
+#17 Firefox: 0 OK, 4 omitidas, 1 fallos de 5
+   OMITIDA: @DanielaSalpct: suspendida, se omite
+   OMITIDA: @ValeriaFuedz: suspendida, se omite
+   OMITIDA: @CarolinaHewg: suspendida, se omite
+   OMITIDA: @RenataGodokl: suspendida, se omite
+   FALLO:   @NataliaDomcw: No pude llegar a la barra de acciones de la publicación
+#18 Brave: 1 OK, 0 omitidas, 0 fallos de 1
+#18 Firefox: 4 OK, 1 omitidas, 0 fallos de 5
+   OMITIDA: @ClaudiaBarzq: suspendida, se omite
+#19 Brave: 4 OK, 1 omitidas, 0 fallos de 5
+   OMITIDA: @GirsonLopelk: suspendida, se omite
+#19 Firefox: 5 OK, 0 omitidas, 0 fallos de 5
+#20 Firefox: 4 OK, 0 omitidas, 1 fallos de 5
+   OMITIDA: fallos: @luna70342252156: No pude llegar a la barra de acciones de la publicación
+
+RESUMEN DE CUENTAS OMITIDAS (suspendidas)
+==========================================
+#1 Firefox | @JavierMendjm: suspendida, se omite
+#4 Firefox | @JoseGrunors: suspendida, se omite
+#4 Firefox | @ElenaAlbadit: suspendida, se omite
+#5 Brave | @GabrielaBadls: suspendida, se omite
+#5 Brave | @ErickSantinh: suspendida, se omite
+#5 Brave | @MariaMarinnk: suspendida, se omite
+#5 Brave | @MateoFernne9: suspendida, se omite
+#5 Firefox | @AbdielSuch5u: suspendida, se omite
+#5 Firefox | @MiaCruzex: suspendida, se omite
+#5 Firefox | @ZoeLarahm: suspendida, se omite
+#5 Firefox | @JismellHer6u: suspendida, se omite
+#5 Firefox | @RominaSalgui: suspendida, se omite
+#12 Brave | @AlejandroLc5y: suspendida, se omite
+#12 Brave | @MartinaSnc2x: suspendida, se omite
+#12 Firefox | @MateoRodrgku: suspendida, se omite
+#12 Firefox | @LucaFernndob: suspendida, se omite
+#12 Firefox | @CarlosPrezot: suspendida, se omite
+#12 Firefox | @ValentinaM9c: suspendida, se omite
+#12 Firefox | @SofaGmezm2: suspendida, se omite
+#13 Brave | @MaraBeltrnns: suspendida, se omite
+#13 Brave | @NicolasRomln: suspendida, se omite
+#13 Firefox | @GabrielMoruy: suspendida, se omite
+#13 Firefox | @SilviaRocauc: suspendida, se omite
+#14 Brave | @NataliaSancqu7: suspendida, se omite
+#14 Brave | @BeatrizMenp1gq: suspendida, se omite
+#14 Brave | @GiselleCasvz: suspendida, se omite
+#15 Brave | @DianaAlarcfl: suspendida, se omite
+#16 Brave | @CamilaSole7a: suspendida, se omite
+#16 Firefox | @AriadnaSot6z: suspendida, se omite
+#16 Firefox | @VictoriaDa2k: suspendida, se omite
+#16 Firefox | @ValeriaRosbv: suspendida, se omite
+#17 Firefox | @DanielaSalpct: suspendida, se omite
+#17 Firefox | @ValeriaFuedz: suspendida, se omite
+#17 Firefox | @CarolinaHewg: suspendida, se omite
+#17 Firefox | @RenataGodokl: suspendida, se omite
+#18 Firefox | @ClaudiaBarzq: suspendida, se omite
+#19 Brave | @GirsonLopelk: suspendida, se omite
+#20 Firefox | fallos: @luna70342252156: No pude llegar a la barra de acciones de la publicación
+
+RESUMEN DE FALLOS
+=================
+#13 Firefox | @JoaquinRivid: No pude llegar a la barra de acciones de la publicación
+#16 Firefox | @JorgeAlbergw: No pude llegar a la barra de acciones de la publicación
+#17 Firefox | @NataliaDomcw: No pude llegar a la barra de acciones de la publicación

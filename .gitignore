@@ -1,0 +1,9 @@
+node_modules/
+*.log
+agent.conf
+.env
+*.bak-*
+*.bak
+*.etapa*
+Thumbs.db
+desktop.ini

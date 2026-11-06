@@ -1,0 +1,511 @@
+﻿'use strict';
+
+// Flujo de Brave: cambio de cuenta, Like y verificacion por CDP.
+
+const { sleep } = require('../core/util');
+const { sleepStop, throwIfStopped, skipError } = require('../core/errors');
+const {
+  normalizeMaxAccounts, normalizeOnlyAccounts, normalizePace, paceDelay,
+  X_URL, ACCOUNTS_URL
+} = require('../core/config');
+const { classifySuspension } = require('../core/suspension');
+const { detectSuspensionBrave, detectBraveBlock } = require('./accounts');
+const HOME_STATE_JS = `(() => JSON.stringify({
+  href: location.href,
+  ready: document.readyState,
+  arts: document.querySelectorAll('article').length,
+  menu: !!document.querySelector('[data-testid="DashButton_ProfileIcon_Link"]')
+}))()`;
+
+const ACCOUNTS_STATE_JS = `(() => JSON.stringify({
+  href: location.href,
+  ready: document.readyState,
+  avatars: [...document.querySelectorAll('[data-testid^="UserAvatar-Container-"]')]
+    .map(e => e.getAttribute('data-testid').replace('UserAvatar-Container-', '')),
+  switches: [...document.querySelectorAll('button[aria-label^="Switch to @"]')]
+    .map(b => b.getAttribute('aria-label').replace('Switch to @', ''))
+}))()`;
+
+const PROFILE_STATE_JS = `(() => JSON.stringify({
+  href: location.href,
+  ready: document.readyState,
+  arts: document.querySelectorAll('article').length
+}))()`;
+
+// ------------------------------------------------ suspensión / rate limit
+// Se busca el texto visible (Brave: body.innerText; Firefox: uiautomator).
+// No se usa el estado del Like: "ya tenía Like" nunca debe confundirse con
+// una cuenta suspendida.
+
+const LIKE_LAST_JS = `(() => {
+  const arts = [...document.querySelectorAll('article')];
+  const pinned = a => {
+    const s = a.querySelector('[data-testid="socialContext"]');
+    return !!(s && /pinned|fijado/i.test(s.innerText));
+  };
+  const a = arts.find(x => !pinned(x));
+  if (!a) return JSON.stringify({ ok: false, reason: 'sin_publicacion', total: arts.length });
+  const text = a.innerText.replace(/\\s+/g, ' ').slice(0, 160);
+  const time = (a.querySelector('time') || {}).dateTime || null;
+  const u = a.querySelector('[data-testid="unlike"]');
+  if (u) return JSON.stringify({ ok: true, already: true, aria: u.getAttribute('aria-label'), text, time });
+  const l = a.querySelector('[data-testid="like"]');
+  if (!l) return JSON.stringify({ ok: false, reason: 'sin_boton_like', text, time });
+  const before = l.getAttribute('aria-label') || '';
+  l.setAttribute('data-xprobe', '1');
+  l.click();
+  return JSON.stringify({ ok: true, already: false, before, text, time });
+})()`;
+
+async function runProfileLoop(cdp, sid, opts, ctx) {
+  const profile = (opts && opts.profile) || 'GuillermoSRguez';
+  const returnToStart = !opts || opts.returnToStart !== false;
+  const maxAccounts = normalizeMaxAccounts(opts && opts.maxAccounts);
+  const onlyAccounts = normalizeOnlyAccounts(opts && opts.onlyAccounts);
+  const navMode = opts && opts.navMode === 'xsearch' ? 'xsearch' : 'direct';
+  const postUrl = (opts && opts.postUrl) || '';
+  const profileUrl = 'https://x.com/' + profile;
+
+  const state = msg => ctx.setState('run', msg);
+  const note = (level, msg) => ctx.log(level, msg);
+  const pace = normalizePace(opts && opts.pace);
+
+  const evalJson = async expr => {
+    const v = await cdp.evaluate(sid, expr);
+    return typeof v === 'string' ? JSON.parse(v) : v;
+  };
+
+  const poll = async (expr, ok, timeout, interval = 700) => {
+    const end = Date.now() + timeout;
+    let last = null;
+    while (Date.now() < end) {
+      if (ctx.stopped && ctx.stopped()) throw stoppedError();
+      try { last = await evalJson(expr); } catch (e) { last = null; }
+      if (last && ok(last)) return last;
+      await sleep(interval);
+    }
+    return null;
+  };
+
+  const gotoHome = async () => {
+    let st = await poll(HOME_STATE_JS,
+      s => /x\.com\/home/.test(s.href) && s.ready === 'complete' && s.arts > 0 && s.menu, 1200);
+    if (st) return st;
+    await cdp.send('Page.navigate', { url: X_URL }, sid);
+    st = await poll(HOME_STATE_JS,
+      s => /x\.com\/home/.test(s.href) && s.ready === 'complete' && s.arts > 0 && s.menu, 30000);
+    if (!st) throw new Error('El feed de X no cargó');
+    return st;
+  };
+
+  const readCurrent = async () => {
+    const opened = await cdp.evaluate(sid, `(() => {
+      const b = document.querySelector('[data-testid="DashButton_ProfileIcon_Link"]');
+      if (!b) return false;
+      b.click();
+      return true;
+    })()`);
+    if (!opened) {
+      const b = await detectBraveBlock(cdp, sid);
+      if (b) throw skipError(b.kind);
+      throw new Error('No encontré el menú de cuenta');
+    }
+    let st = null;
+    for (let i = 0; i < 10; i++) {
+      await sleep(400);
+      st = await evalJson(`(() => {
+        const d = document.querySelector('[role="dialog"]');
+        const acc = d ? d.querySelector('[aria-label="Account"]') : null;
+        const av = acc ? acc.querySelector('[data-testid^="UserAvatar-Container-"]') : null;
+        return JSON.stringify({
+          handle: av ? av.getAttribute('data-testid').replace('UserAvatar-Container-', '') : null,
+          text: acc ? (acc.innerText || '').replace(/\\s+/g, ' ').trim() : null
+        });
+      })()`);
+      if (st.handle && st.handle !== 'unknown') break;
+    }
+    try {
+      await cdp.evaluate(sid, `(() => {
+        const b = document.querySelector('[data-testid="DashButton_ProfileIcon_Link"]');
+        if (b) b.click();
+        return true;
+      })()`);
+    } catch (e) { /* ignorar */ }
+    await sleep(500);
+    if (!st.handle || st.handle === 'unknown') {
+      const b = await detectBraveBlock(cdp, sid);
+      if (b) throw skipError(b.kind);
+      throw new Error('No pude leer la cuenta actual');
+    }
+    return st;
+  };
+
+  const gotoAccounts = async () => {
+    let st = null;
+    for (let attempt = 1; attempt <= 3 && !st; attempt++) {
+      await cdp.send('Page.navigate', { url: ACCOUNTS_URL }, sid);
+      st = await poll(ACCOUNTS_STATE_JS, s =>
+        /\/account\/switch/.test(s.href) && s.ready === 'complete' &&
+        s.avatars.length >= 1, 45000);
+      if (!st && attempt < 2) await sleep(2500);
+    }
+    if (!st) {
+      const b = await detectBraveBlock(cdp, sid);
+      if (b) throw skipError(b.kind);
+      throw new Error('No cargó la lista de cuentas de X');
+    }
+    const handles = [];
+    for (const h of st.avatars) {
+      if (h && h !== 'unknown' && !handles.includes(h)) handles.push(h);
+    }
+    if (!handles.length) throw new Error('Brave no tiene cuentas de X');
+    return { current: handles[0], handles, switches: st.switches };
+  };
+
+  const switchTo = async handle => {
+    const r = await cdp.evaluate(sid, `(() => {
+      const b = [...document.querySelectorAll('button[aria-label^="Switch to @"]')]
+        .find(x => x.getAttribute('aria-label') === 'Switch to @${handle}');
+      if (!b) return 'NO_BUTTON';
+      b.click();
+      return 'ok';
+    })()`);
+    if (r !== 'ok') {
+      // Variante de X sin botones "Switch to @": la fila es un div. Un clic
+      // en el texto @handle dispara el cambio igualmente.
+      const ok2 = await cdp.evaluate(sid, `(() => {
+        const leaf = [...document.querySelectorAll('*')].find(e =>
+          e.children.length === 0 && e.textContent.trim() === '@${handle}');
+        if (!leaf) return false;
+        leaf.click();
+        return true;
+      })()`);
+      if (!ok2) throw new Error('No encontré @' + handle + ' en la lista');
+    }
+    const st = await poll(HOME_STATE_JS,
+      s => /x\.com\/home/.test(s.href) && s.ready === 'complete' && s.arts > 0 && s.menu, 30000);
+    if (!st) throw new Error('No volvió al feed tras cambiar a @' + handle);
+  };
+
+  // navMode=xsearch: usa el buscador de X dentro de la pestaña actual y
+  // pulsa el resultado cuyo href es exactamente /<handle>. Si no aparece,
+  // aborta y lo reporta (no navega a ciegas).
+  const gotoProfileBySearch = async () => {
+    await gotoHome();
+    const susHome = await detectSuspensionBrave(cdp, sid);
+    if (susHome) throw skipError(susHome.kind);
+    const set = await cdp.evaluate(sid, `(() => {
+      const inp = document.querySelector('[data-testid="SearchBox_Search_Input"]');
+      if (!inp) return 'NO_INPUT';
+      inp.focus();
+      const proto = window.HTMLInputElement && HTMLInputElement.prototype;
+      const desc = proto && Object.getOwnPropertyDescriptor(proto, 'value');
+      if (desc && desc.set) desc.set.call(inp, ${JSON.stringify(profile)});
+      else inp.value = ${JSON.stringify(profile)};
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+      inp.dispatchEvent(new Event('change', { bubbles: true }));
+      return 'ok';
+    })()`);
+    if (set !== 'ok') throw new Error('No encontré el buscador de X');
+
+    await cdp.send('Input.dispatchKeyEvent', {
+      type: 'keyDown', key: 'Enter', code: 'Enter',
+      windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13
+    }, sid);
+    await cdp.send('Input.dispatchKeyEvent', {
+      type: 'keyUp', key: 'Enter', code: 'Enter',
+      windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13
+    }, sid);
+
+    let clicked = false;
+    for (let i = 0; i < 25 && !clicked; i++) {
+      await sleep(700);
+      clicked = await cdp.evaluate(sid, `(() => {
+        const main = document.querySelector('main') || document;
+        const links = [...main.querySelectorAll('a[href="/${profile}"]')];
+        if (!links.length) return false;
+        links[0].click();
+        return true;
+      })()`);
+    }
+    if (!clicked) throw new Error('Sin resultado exacto para @' + profile + ' en el buscador de X');
+
+    const st = await poll(PROFILE_STATE_JS,
+      s => new RegExp('x\\.com/' + profile + '(?:[/?#]|$)', 'i').test(s.href) &&
+        s.ready === 'complete', 25000);
+    if (!st) throw new Error('El perfil @' + profile + ' no abrió desde el buscador');
+    return st;
+  };
+
+  const gotoProfile = async () => {
+    if (navMode === 'xsearch') return gotoProfileBySearch();
+    await cdp.send('Page.navigate', { url: profileUrl }, sid);
+
+    let st = null;
+    for (let i = 0; i < 36; i++) {
+      const cur = await evalJson(PROFILE_STATE_JS).catch(() => null);
+      if (cur && cur.ready === 'complete' && cur.arts >= 2) { st = cur; break; }
+      // Si el perfil no carga porque la cuenta está suspendida, se omite aquí.
+      const sus = await detectSuspensionBrave(cdp, sid);
+      if (sus) throw skipError(sus.kind);
+      await sleep(700);
+    }
+    for (let i = 0; i < 8 && !st; i++) {
+      try { await cdp.evaluate(sid, '(() => { window.scrollBy(0, 700); return true; })()'); } catch (e) {}
+      await sleep(900);
+      const cur = await evalJson(PROFILE_STATE_JS).catch(() => null);
+      if (cur && cur.arts >= 2) { st = cur; break; }
+      const sus = await detectSuspensionBrave(cdp, sid);
+      if (sus) throw skipError(sus.kind);
+    }
+    if (!st) {
+      const sus = await detectSuspensionBrave(cdp, sid);
+      if (sus) throw skipError(sus.kind);
+      throw new Error('El perfil @' + profile + ' no mostró publicaciones');
+    }
+    return st;
+  };
+
+  const verifyLike = async time => {
+    const expr = `(() => {
+      const arts = [...document.querySelectorAll('article')];
+      const a = arts.find(x => ((x.querySelector('time') || {}).dateTime || null) === ${JSON.stringify(time)});
+      const toast = document.querySelector('[data-testid="toast"]');
+      const toastText = toast ? toast.innerText.slice(0, 300) : null;
+      if (!a) return JSON.stringify({ found: false, toast: toastText });
+      const u = a.querySelector('[data-testid="unlike"]');
+      const l = a.querySelector('[data-testid="like"]');
+      return JSON.stringify({
+        found: true,
+        liked: !!u,
+        aria: (u || l) ? (u || l).getAttribute('aria-label') : null,
+        toast: toastText
+      });
+    })()`;
+    const end = Date.now() + 8000;
+    let last = null;
+    while (Date.now() < end) {
+      last = await evalJson(expr);
+      if (last && last.found && last.liked) return last;
+      // Aviso de X (suspensión o límite): se devuelve en cuanto aparece,
+      // porque desaparece a los pocos segundos.
+      if (last && last.toast) return last;
+      await sleep(600);
+    }
+    return last;
+  };
+
+  // 1) lista de cuentas y cuenta inicial
+  state('Leyendo las cuentas de Brave…');
+  const list = await gotoAccounts();
+  note('info', `Cuentas en Brave: ${list.handles.map(h => '@' + h).join(', ')}`);
+
+  await gotoHome();
+  const first = await readCurrent();
+  const start = first.handle;
+  let order;
+  if (onlyAccounts.length) {
+    const missing = onlyAccounts.filter(h => !list.handles.includes(h));
+    for (const h of missing) note('warn', `@${h}: no está en la lista de Brave; se omite`);
+    order = onlyAccounts.filter(h => list.handles.includes(h));
+    if (!order.length) throw new Error('Ninguna de las cuentas indicadas está en Brave');
+    note('info', `Solo cuentas indicadas: ${order.map(h => '@' + h).join(', ')}`);
+  } else {
+    const limit = maxAccounts > 0 ? maxAccounts : list.handles.length;
+    order = [start, ...list.handles.filter(h => h !== start)].slice(0, limit);
+  }
+  note('info', `Cuenta inicial @${start}. Orden: ${order.map(h => '@' + h).join(' → ')}`);
+  if (!onlyAccounts.length && maxAccounts > 0 && order.length < maxAccounts) {
+    note('info', `Solo hay ${order.length} cuenta(s); maxAccounts=${maxAccounts}. Se procesan todas, no es un fallo.`);
+  }
+  if (navMode === 'xsearch') note('info', 'navMode=xsearch: se usará el buscador de X en la pestaña actual');
+
+  let ok = 0;
+  let skipped = 0;
+  const problems = [];
+  const skips = [];
+
+  for (let i = 0; i < order.length; i++) {
+    if (ctx.stopped && ctx.stopped()) {
+      note('warn', 'Detenido por el usuario');
+      break;
+    }
+    const handle = order[i];
+    const prefix = `Cuenta ${i + 1}/${order.length} @${handle}`;
+    try {
+      if (i > 0 || handle !== start) {
+        state(`${prefix}: cambiando de cuenta…`);
+        await gotoAccounts();
+        await switchTo(handle);
+        let cur;
+        try { cur = await readCurrent(); }
+        catch (e) { await sleep(2500); cur = await readCurrent(); }
+        if (cur.handle !== handle) throw new Error(`El cambio no se aplicó (actual @${cur.handle})`);
+        note('info', `${prefix}: cambio verificado`);
+      } else {
+        const cur = await readCurrent();
+        if (cur.handle !== handle) throw new Error(`La cuenta actual es @${cur.handle}, no @${handle}`);
+      }
+
+      // El aviso de suspensión de X vive en el home de la cuenta
+      // ("Your account is suspended"), no en el perfil que se visita.
+      const susHome = await detectSuspensionBrave(cdp, sid);
+      if (susHome) throw skipError(susHome.kind);
+
+      let detail = '';
+      if (postUrl) {
+        // Link pegado en el panel: se da Like a ESA publicación, no a la
+        // última del perfil. Se navega en la misma pestaña de X.
+        state(`${prefix}: abriendo la publicación…`);
+        await cdp.send('Page.navigate', { url: postUrl }, sid);
+        const st = await poll(PROFILE_STATE_JS,
+          s => /\/status\/\d+/.test(s.href) && s.ready === 'complete' && s.arts >= 1, 30000);
+        if (!st) throw new Error('No se abrió la publicación');
+
+        // Mejora 3: suspensión antes de tocar el Like.
+        const sus = await detectSuspensionBrave(cdp, sid);
+        if (sus) throw skipError(sus.kind);
+
+        state(`${prefix}: Like a la publicación…`);
+        throwIfStopped();
+        const like = await evalJson(LIKE_LAST_JS);
+        if (!like.ok) {
+          throw new Error(like.reason === 'sin_publicacion'
+            ? 'No hay publicación en la página'
+            : 'No encontré el botón de Like');
+        }
+
+        detail = like.aria || like.before || '';
+        if (like.already) {
+          note('ok', `${prefix}: ya tenía Like (${detail})`);
+        } else {
+          await sleep(2500);
+          const v = await verifyLike(like.time);
+          if (!v || !v.found || !v.liked) {
+            // El aviso de X ("Your account is suspended and is not permitted
+            // to perform this action") sale al pulsar Like y dura segundos:
+            // verifyLike lo devuelve en cuanto lo ve.
+            const susToast = v && v.toast ? classifySuspension(v.toast) : null;
+            if (susToast) throw skipError(susToast.kind);
+            let sus2 = null;
+            try { sus2 = await detectSuspensionBrave(cdp, sid); } catch (x) { /* seguimos */ }
+            if (sus2) throw skipError(sus2.kind);
+            throw new Error('El Like no se registró');
+          }
+          detail = v.aria || detail;
+          note('ok', `${prefix}: Like OK — ${detail}`);
+        }
+      } else {
+        state(`${prefix}: abriendo @${profile}…`);
+        await gotoProfile();
+
+        // Mejora 3: suspensión justo después de abrir el perfil y ANTES del Like.
+        const sus = await detectSuspensionBrave(cdp, sid);
+        if (sus) throw skipError(sus.kind);
+
+        state(`${prefix}: Like a la última publicación…`);
+        throwIfStopped();
+        const like = await evalJson(LIKE_LAST_JS);
+        if (!like.ok) {
+          throw new Error(like.reason === 'sin_publicacion'
+            ? 'No hay publicación no fijada'
+            : 'No encontré el botón de Like');
+        }
+
+        detail = like.aria || like.before || '';
+        if (like.already) {
+          note('ok', `${prefix}: ya tenía Like (${detail})`);
+        } else {
+          await sleep(2500);
+          const v = await verifyLike(like.time);
+          if (!v || !v.found || !v.liked) {
+            // El aviso de X ("Your account is suspended and is not permitted
+            // to perform this action") sale al pulsar Like y dura segundos:
+            // verifyLike lo devuelve en cuanto lo ve.
+            const susToast = v && v.toast ? classifySuspension(v.toast) : null;
+            if (susToast) throw skipError(susToast.kind);
+            let sus2 = null;
+            try { sus2 = await detectSuspensionBrave(cdp, sid); } catch (x) { /* seguimos */ }
+            if (sus2) throw skipError(sus2.kind);
+            throw new Error('El Like no se registró');
+          }
+          detail = v.aria || detail;
+          note('ok', `${prefix}: Like OK — ${detail}`);
+        }
+      }
+
+      state(`${prefix}: volviendo al feed…`);
+      await gotoHome();
+      ok++;
+    } catch (e) {
+      if (e && e.stopped) {
+        note('warn', 'Detenido por el usuario');
+        break;
+      }
+      if (e && e.skip) {
+        skipped++;
+        skips.push(`@${handle}: ${e.message}`);
+        note('warn', `@${handle}: ${e.message}`);
+        // Sin Like ni navegación extra: se pasa de inmediato a la siguiente.
+      } else {
+        // Si el fallo ocurrió antes del chequeo explícito (cambio de cuenta,
+        // perfil sin publicaciones...), se comprueba una vez más si la causa
+        // es suspensión/rate limit. Si lo es, cuenta como omitida, no fallo.
+        let sus = null;
+        try { sus = await detectSuspensionBrave(cdp, sid); } catch (x) {}
+        if (sus) {
+          const skipMsg = skipError(sus.kind).message;
+          skipped++;
+          skips.push(`@${handle}: ${skipMsg}`);
+          note('warn', `@${handle}: ${skipMsg}`);
+        } else {
+          let block = null;
+          try { block = await detectBraveBlock(cdp, sid); } catch (x) {}
+          if (block) {
+            const skipMsg = skipError(block.kind).message;
+            skipped++;
+            skips.push(`@${handle}: ${skipMsg}`);
+            note('warn', `@${handle}: ${skipMsg}`);
+          } else {
+            problems.push(`@${handle}: ${e.message}`);
+            note('err', `${prefix}: ${e.message}`);
+            try { await gotoHome(); } catch (x) { /* el siguiente paso lo reportará */ }
+          }
+        }
+      }
+      // Pausa humana entre cuentas (reduce el riesgo de baneo).
+      if (i < order.length - 1 && !(ctx.stopped && ctx.stopped())) {
+        await sleepStop(paceDelay(pace, 'accountMin', 'accountMax'));
+      }
+    }
+  }
+
+  if (returnToStart && start && order[order.length - 1] !== start &&
+      !(ctx.stopped && ctx.stopped())) {
+    try {
+      state(`Volviendo a la cuenta inicial @${start}…`);
+      await gotoAccounts();
+      await switchTo(start);
+      const cur = await readCurrent();
+      if (cur.handle !== start) throw new Error(`La cuenta actual es @${cur.handle}`);
+      note('info', `Vuelta a @${start} verificada`);
+    } catch (e) {
+      note('warn', `No se pudo volver a @${start}: ${e.message}`);
+    }
+  }
+
+  const detail = [
+    skips.length ? 'omitidas: ' + skips.join(' | ') : '',
+    problems.length ? 'fallos: ' + problems.join(' | ') : ''
+  ].filter(Boolean).join(' | ');
+  const summary = `${ok} OK, ${skipped} omitidas, ${problems.length} fallos de ${order.length}` +
+    (detail ? ' — ' + detail : '');
+  return { ok: problems.length === 0, okCount: ok, skipped, fail: problems.length, summary };
+}
+
+// ------------------------------------------------- Firefox (accesibilidad + taps)
+// Firefox no habla CDP en Android. Se usa el arbol de accesibilidad de uiautomator
+// y taps por bounds. Es mas lento que Brave pero no necesita instalar nada.
+
+module.exports = { runProfileLoop };
+

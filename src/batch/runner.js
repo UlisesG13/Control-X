@@ -1,0 +1,137 @@
+﻿'use strict';
+
+// Lote: cola de dispositivos, concurrencia, slots y resumen.
+
+const { state, acquireSlot } = require('../core/state');
+const { log, broadcast } = require('../core/logger');
+const { sleepStop } = require('../core/errors');
+const {
+  MAX_SLOTS, normalizeOnlyAccounts, normalizePace, paceDelay,
+  resolveDeviceCfg, normalizeDeviceCfg, loadDevicesConfig
+} = require('../core/config');
+const { getWsapi, getDevicesConfig, setDevicesConfig } = require('../core/appstate');
+const { doDevice, combineDeviceResults } = require('./device');
+async function runBatch(action, deviceIds, concurrency, opts) {
+  if (state.running) throw new Error('Ya hay una tarea en curso');
+
+  // Mejora 2: devices.json se relee en cada lote.
+  setDevicesConfig(loadDevicesConfig());
+  const pace = normalizePace(opts && opts.pace);
+  const runOpts = { ...(opts || {}), devicesConfig: getDevicesConfig(), pace };
+  const onlyAll = normalizeOnlyAccounts(opts && opts.onlyAccounts);
+  const onlyByDev = (opts && opts.onlyAccountsByDevice) || {};
+
+  let devices;
+  try {
+    const all = await getWsapi().devices();
+    const set = new Set(deviceIds);
+    devices = all.filter(d => set.has(d.deviceId));
+    if (!devices.length) throw new Error('No se encontró ninguno de los dispositivos indicados');
+  } catch (e) {
+    throw new Error(e.message);
+  }
+
+  state.running = true;
+  state.stop = false;
+  state.total = devices.length;
+  state.done = 0;
+  state.ok = 0;
+  state.fail = 0;
+  state.skipped = 0;
+  state.accountsOk = 0;
+  state.accountsFail = 0;
+  state.current.clear();
+
+  broadcast({ type: 'start', total: devices.length, action });
+  log('info', `Inicio: ${devices.length} dispositivo(s), acción "${action}", concurrencia ${concurrency}`);
+  log('info', `Ritmo: pausas ${pace.accountMin}-${pace.accountMax} ms entre cuentas, ${pace.browserMin}-${pace.browserMax} ms entre navegadores`);
+
+  const queue = devices.slice();
+
+  const worker = async () => {
+    while (queue.length && !state.stop) {
+      const dev = queue.shift();
+      let devOpts;
+      try {
+        // Se conserva el resto de opciones (postUrl, returnToStart…) y se
+        // superponen solo los campos de configuración del dispositivo.
+        devOpts = { ...runOpts, ...resolveDeviceCfg(dev, runOpts) };
+      } catch (e) {
+        devOpts = { ...runOpts, ...normalizeDeviceCfg({}, getDevicesConfig().defaults) };
+      }
+
+      // En profileloop se recorren todos los navegadores configurados:
+      // por defecto Brave y Firefox, uno después del otro en el mismo móvil.
+      const browsers = (action === 'profileloop' && Array.isArray(devOpts.browsers) && devOpts.browsers.length)
+        ? devOpts.browsers.slice()
+        : [devOpts.browser];
+      const onlyAccounts = normalizeOnlyAccounts(
+        onlyByDev[String(dev.no)] || onlyByDev[dev.deviceId] || onlyAll
+      );
+      log('info',
+        `#${dev.no} config: ${browsers.join(' + ')}, maxAccounts=${devOpts.maxAccounts || 'todas'}, ` +
+        `perfil=@${devOpts.profile || '(sin perfil)'}, navMode=${devOpts.navMode}` +
+        (onlyAccounts.length ? `, solo cuentas: ${onlyAccounts.map(h => '@' + h).join(', ')}` : ''),
+        { deviceId: dev.deviceId, no: dev.no });
+
+      const parts = [];
+      for (const browser of browsers) {
+        if (state.stop) break;
+        let slot = null;
+        try {
+          slot = acquireSlot(dev.deviceId);
+        } catch (e) {
+          parts.push({ browser, r: { ok: false, fail: 1, skipped: 0, okCount: 0, error: e.message } });
+          break;
+        }
+        if (browsers.length > 1) {
+          log('info', `#${dev.no} navegador ${browser === 'firefox' ? 'Firefox' : 'Brave'}`,
+            { deviceId: dev.deviceId, no: dev.no });
+        }
+        if (parts.length && !state.stop) {
+          // Pausa entre Brave y Firefox para no encadenar acciones.
+          try { await sleepStop(paceDelay(pace, 'browserMin', 'browserMax')); } catch (e) { break; }
+        }
+        const r = await doDevice(dev, action, slot, { ...devOpts, browser, onlyAccounts });
+        parts.push({ browser, r });
+      }
+
+      const r = combineDeviceResults(parts, browsers.length);
+      state.done++;
+      state.skipped += Number(r.skipped || 0);
+      state.accountsOk += Number(r.okCount || 0);
+      state.accountsFail += Number(r.fail || 0);
+      if (r.stopped) { /* detenido a propósito: no cuenta como OK ni fallo */ }
+      else if (r.ok) state.ok++; else state.fail++;
+      const st = r.stopped ? 'stop' : ((r.fail > 0 || !r.ok) ? 'err' : (r.skipped > 0 ? 'skip' : 'ok'));
+      state.current.set(dev.deviceId, { state: st, msg: r.summary });
+      broadcast({ type: 'device', deviceId: dev.deviceId, no: dev.no, state: st, msg: r.summary });
+      log(st === 'err' ? 'err' : ((st === 'skip' || st === 'stop') ? 'warn' : 'ok'),
+        `#${dev.no} ${r.summary}`, { deviceId: dev.deviceId, no: dev.no });
+      broadcast({
+        type: 'progress', done: state.done, total: state.total,
+        ok: state.ok, fail: state.fail, skipped: state.skipped,
+        accountsOk: state.accountsOk, accountsFail: state.accountsFail
+      });
+    }
+  };
+
+  const n = Math.max(1, Math.min(concurrency, MAX_SLOTS, devices.length));
+  await Promise.all(Array.from({ length: n }, worker));
+
+  state.running = false;
+  const stopped = state.stop;
+  broadcast({
+    type: 'done', ok: state.ok, fail: state.fail, skipped: state.skipped,
+    accountsOk: state.accountsOk, accountsFail: state.accountsFail,
+    total: state.total, stopped
+  });
+  log(stopped ? 'warn' : 'info',
+    (stopped ? 'Detenido' : 'Terminado') +
+    `: ${state.ok} dispositivos OK, ${state.skipped} cuentas omitidas, ` +
+    `${state.fail} fallos de ${state.total}`);
+}
+
+// ---------------------------------------------------------------- servidor
+
+module.exports = { runBatch };
