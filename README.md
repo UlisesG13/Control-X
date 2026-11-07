@@ -47,6 +47,16 @@ aviso.
   resuelven a la URL canónica antes de abrir.
 - Los equipos de Facebook se marcan con `"platform": "facebook"` en `devices.json`.
 
+## Roles por PC (4 equipos)
+
+- 2 PC para X: `iniciar-x.bat` (solo 8787).
+- 2 PC para Facebook: `iniciar-facebook.bat` (solo 8788).
+- `iniciar.bat`: ambos puertos, solo para desarrollo.
+
+Cada PC abre únicamente su puerto, así que los procesos no chocan. El panel
+de X oculta los equipos `platform: facebook`; el panel de Facebook oculta el
+enlace a X cuando corre en rol `facebook`.
+
 ## Estructura
 
 - `puente.js`: entrada fina; arranca el servidor dual.

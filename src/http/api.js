@@ -84,7 +84,8 @@ async function handler(req, res, panel) {
       adb: getAdbPath(),
       wsapi: !!(getWsapi() && getWsapi().ws && getWsapi().ws.readyState === 1),
       running: state.running,
-      paused: state.paused
+      paused: state.paused,
+      role: String(process.env.CX_ROLE || 'both').toLowerCase()
     });
   }
 

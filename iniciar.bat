@@ -1,6 +1,6 @@
 @echo off
 chcp 65001 >nul
-title Puente X - Control
+title Puente X + Facebook - Control
 cd /d "%~dp0"
 
 rem Node portable del paquete de migracion (..\node\node.exe) o el del sistema.
@@ -19,6 +19,6 @@ if exist "%~dp0..\node\node.exe" (
   )
 )
 
-echo Iniciando puente... se abrira el panel en el navegador.
+echo Iniciando puente (X 8787 + Facebook 8788)...
 "%NODE%" puente.js
 pause

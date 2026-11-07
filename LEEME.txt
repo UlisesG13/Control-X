@@ -209,6 +209,17 @@ Panel Facebook (8788)
 - Captura, diagnóstico, historial e informe propios, separados de X.
 - Los equipos de Facebook se marcan con "platform": "facebook" en devices.json.
 - El puente resuelve enlaces cortos share/p a la URL canónica antes de abrir.
+- En español el botón Like no expone estado; la reacción se aplica y se
+  reporta "sin verificación de estado". En inglés se verifica con "pressed".
+
+Roles por PC (4 equipos)
+------------------------
+- 2 PC para X:        iniciar-x.bat        (solo 8787)
+- 2 PC para Facebook: iniciar-facebook.bat (solo 8788)
+- iniciar.bat:        ambos puertos (solo para desarrollo)
+Cada PC abre únicamente su rol, así que los procesos no chocan entre PC.
+El panel de X oculta los equipos con platform "facebook"; el panel de
+Facebook oculta el enlace a X cuando corre en rol "facebook".
 
 
 Archivos

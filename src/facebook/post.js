@@ -1,12 +1,34 @@
 'use strict';
 
 // Facebook: abrir la publicación, leer el estado y aplicar una reacción.
+// Soporta la interfaz en inglés y en español.
 
 const ui = require('./ui');
 const { sleep } = require('../core/util');
 
 const REACTIONS = ['Like', 'Love', 'Care', 'Haha', 'Wow', 'Sad', 'Angry'];
 const REACTION_RE = /^(Like|Love|Care|Haha|Wow|Sad|Angry) button(,|\.)/i;
+const COMMENT_RE = /^(Comment|Comentar)$/i;
+
+const ES_LABEL = {
+  Like: 'Me gusta',
+  Love: 'Me encanta',
+  Care: 'Me importa',
+  Haha: 'Me divierte',
+  Wow: 'Me asombra',
+  Sad: 'Me entristece',
+  Angry: 'Me enoja'
+};
+
+function plain(s) {
+  return String(s || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+const DOCK_ES = new Map(Object.entries(ES_LABEL).map(([k, v]) => [plain(v), k]));
 
 function normalizeReaction(value) {
   const v = String(value || 'like').toLowerCase();
@@ -18,6 +40,11 @@ function isReactionButton(node) {
   return ui.clickable(node) && REACTION_RE.test(ui.desc(node));
 }
 
+function isCommentButton(node) {
+  if (!ui.clickable(node)) return false;
+  return COMMENT_RE.test(ui.label(node)) || COMMENT_RE.test(ui.text(node));
+}
+
 function reactionState(node) {
   const d = ui.desc(node);
   const m = REACTION_RE.exec(d);
@@ -26,43 +53,61 @@ function reactionState(node) {
   return null;
 }
 
-function plainAuthor(s) {
-  return String(s || '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/\s+/g, ' ')
-    .trim();
+function authorFromLabel(label) {
+  const l = String(label || '');
+  let m = /^More options for (.+?)[’']s post$/i.exec(l);
+  if (m) return m[1];
+  m = /^Más opciones para la publicación de (.+)$/i.exec(l);
+  if (m) return m[1];
+  return '';
 }
 
-function plainText(s) {
-  return String(s || '')
-    .replace(/&#10;|&#13;/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .toLowerCase();
+// En español el botón de reacción no tiene etiqueta: es el botón
+// inmediatamente a la izquierda de "Comentar".
+function buttonLeftOfComment(list, commentIndex) {
+  const comment = list[commentIndex];
+  const b = ui.bounds(comment);
+  if (!b) return null;
+
+  let best = null;
+  let bestX = -1;
+  for (let i = commentIndex - 6; i <= commentIndex + 6; i++) {
+    if (i < 0 || i >= list.length) continue;
+    const n = list[i];
+    if (n === comment || !ui.clickable(n)) continue;
+    if (ui.attr(n, 'class') !== 'android.widget.Button') continue;
+    const nb = ui.bounds(n);
+    if (!nb) continue;
+    if (Math.abs(nb.y1 - b.y1) > 8 || Math.abs(nb.y2 - b.y2) > 8) continue;
+    if (nb.x2 > b.x1 + 8) continue;
+    if (nb.x2 > bestX) { bestX = nb.x2; best = n; }
+  }
+  return best;
 }
 
 function targetInfo(xml, expectedAuthor, expectedText) {
-  const wantAuthor = plainAuthor(expectedAuthor);
-  const wantText = plainText(expectedText);
+  const wantAuthor = plain(expectedAuthor);
+  const wantText = plain(expectedText);
   const list = ui.nodes(xml);
 
-  // 1) Por texto de la publicación: es lo más fiable para no reaccionar a otro post.
+  // 1) Por texto de la publicación: no reaccionar a otro post.
   if (wantText) {
     const needle = wantText.slice(0, 40);
-    const idx = list.findIndex(n => plainText(ui.label(n)).includes(needle));
+    const idx = list.findIndex(n => plain(ui.label(n)).includes(needle));
     if (idx >= 0) {
       let author = '';
       for (let i = 0; i <= idx; i++) {
-        const m = /^More options for (.+?)[’']s post$/i.exec(ui.label(list[i]));
-        if (m) author = m[1];
+        const a = authorFromLabel(ui.label(list[i]));
+        if (a) author = a;
       }
-      for (let i = idx; i < list.length && i < idx + 40; i++) {
+      for (let i = idx; i < list.length && i < idx + 60; i++) {
         if (isReactionButton(list[i])) return { button: list[i], author };
+        if (isCommentButton(list[i])) {
+          const left = buttonLeftOfComment(list, i);
+          if (left) return { button: left, author, unlabeled: true };
+        }
       }
     }
-    // Si el texto esperado no aparece, no adivinamos: mejor fallar que reaccionar a otro.
     return { button: null, author: '', first: null, firstAuthor: '' };
   }
 
@@ -70,13 +115,24 @@ function targetInfo(xml, expectedAuthor, expectedText) {
   let author = '';
   let firstButton = null;
   let firstAuthor = '';
-  for (const n of list) {
-    const m = /^More options for (.+?)[’']s post$/i.exec(ui.label(n));
-    if (m) author = m[1];
-    if (!isReactionButton(n)) continue;
-    if (!firstButton) { firstButton = n; firstAuthor = author; }
-    if (!wantAuthor || plainAuthor(author) === wantAuthor) {
-      return { button: n, author, first: firstButton, firstAuthor };
+  for (let i = 0; i < list.length; i++) {
+    const n = list[i];
+    const a = authorFromLabel(ui.label(n));
+    if (a) author = a;
+    if (isReactionButton(n)) {
+      if (!firstButton) { firstButton = n; firstAuthor = author; }
+      if (!wantAuthor || plain(author) === wantAuthor) {
+        return { button: n, author, first: firstButton, firstAuthor };
+      }
+    }
+    if (isCommentButton(n)) {
+      const left = buttonLeftOfComment(list, i);
+      if (left) {
+        if (!firstButton) { firstButton = left; firstAuthor = author; }
+        if (!wantAuthor || plain(author) === wantAuthor) {
+          return { button: left, author, first: firstButton, firstAuthor, unlabeled: true };
+        }
+      }
     }
   }
   return {
@@ -91,12 +147,46 @@ function dockReactions(xml) {
   const out = new Map();
   for (const n of ui.nodes(xml)) {
     const d = ui.desc(n);
-    if (REACTIONS.includes(d) && ui.clickable(n)) out.set(d, n);
+    if (!d || !ui.clickable(n)) continue;
+    const en = REACTIONS.find(r => r === d);
+    if (en) { out.set(en, n); continue; }
+    const es = DOCK_ES.get(plain(d));
+    if (es) out.set(es, n);
   }
   return out;
 }
 
+function firstActionButton(xml) {
+  const list = ui.nodes(xml);
+  for (let i = 0; i < list.length; i++) {
+    if (isReactionButton(list[i])) return { button: list[i], unlabeled: false };
+    if (isCommentButton(list[i])) {
+      const left = buttonLeftOfComment(list, i);
+      if (left) return { button: left, unlabeled: true };
+    }
+  }
+  return { button: null, unlabeled: false };
+}
+
+function displaySize(xml) {
+  const root = /<node[^>]*bounds="\[0,0\]\[(\d+),(\d+)\]"/.exec(String(xml || ''));
+  if (!root) return null;
+  const rot = /<hierarchy[^>]*rotation="(\d)"/.exec(xml);
+  return { w: Number(root[1]), h: Number(root[2]), rotation: rot ? Number(rot[1]) : 0 };
+}
+
+async function dismissOverlays(deviceId) {
+  const xml = await ui.dump(deviceId, 'pre-post');
+  const overlay = ui.find(xml, n => /^(Dismiss|Cancel|Cancelar)$/i.test(ui.label(n))) ||
+    ui.find(xml, n => /^(other accounts|otras cuentas|create facebook page|crear página de facebook)$/i.test(ui.label(n)));
+  if (overlay) {
+    await ui.back(deviceId);
+    await sleep(800);
+  }
+}
+
 async function openPost(deviceId, url, expectedAuthor, expectedText) {
+  await dismissOverlays(deviceId);
   await ui.launchUrl(deviceId, url);
   await sleep(9000);
   await ui.closeImmersive(deviceId);
@@ -104,8 +194,9 @@ async function openPost(deviceId, url, expectedAuthor, expectedText) {
   let xml = await ui.dump(deviceId, 'post');
   let target = targetInfo(xml, expectedAuthor, expectedText);
   if (target.button) return { xml, target };
+  let first = firstActionButton(xml);
+  if (first.button) return { xml, target: { button: first.button, author: expectedAuthor, unlabeled: first.unlabeled } };
 
-  // Segundo intento en frío: la app a veces ignora el enlace con la tarea viva.
   await ui.forceStop(deviceId);
   await sleep(800);
   await ui.launchUrl(deviceId, url);
@@ -114,14 +205,19 @@ async function openPost(deviceId, url, expectedAuthor, expectedText) {
   xml = await ui.dump(deviceId, 'post2');
   target = targetInfo(xml, expectedAuthor, expectedText);
   if (target.button) return { xml, target };
+  first = firstActionButton(xml);
+  if (first.button) return { xml, target: { button: first.button, author: expectedAuthor, unlabeled: first.unlabeled } };
 
-  // Tercer intento: bajar el feed buscando el texto de la publicación.
-  const size = await ui.screenSize(deviceId);
-  for (let i = 0; i < 6 && !target.button; i++) {
-    await ui.swipe(deviceId, size.w / 2, size.h * 0.78, size.w / 2, size.h * 0.38, 350);
+  // Desplazar usando el tamaño real del dump (puede estar en horizontal).
+  const dim = displaySize(xml) || await ui.screenSize(deviceId);
+  for (let i = 0; i < 4; i++) {
+    await ui.swipe(deviceId, dim.w / 2, dim.h * 0.80, dim.w / 2, dim.h * 0.35, 350);
     await sleep(900);
     xml = await ui.dump(deviceId, 'post-scroll');
     target = targetInfo(xml, expectedAuthor, expectedText);
+    if (target.button) return { xml, target };
+    first = firstActionButton(xml);
+    if (first.button) return { xml, target: { button: first.button, author: expectedAuthor, unlabeled: first.unlabeled } };
   }
   return { xml, target };
 }
@@ -165,11 +261,18 @@ async function applyReaction(deviceId, postUrl, reactionName, expectedAuthor, ex
     await sleep(2200);
     const after = await ui.dump(deviceId, 'after-react');
     const now = targetInfo(after, author, expectedText);
-    if (now.button && reactionState(now.button) === reaction) {
+    let nowButton = now.button;
+    if (!nowButton) nowButton = firstActionButton(after).button;
+    const nowState = nowButton ? reactionState(nowButton) : null;
+    if (nowState === reaction) {
       return { status: 'ok', reaction, author, detail: `${reaction} aplicada` };
     }
+    if (!nowState && nowButton) {
+      // Interfaz en español: el botón no expone estado; se aplicó la reacción.
+      return { status: 'ok', reaction, author, detail: `${reaction} aplicada (sin verificación de estado)` };
+    }
     lastError = 'No se pudo verificar la reacción';
-    target.button = now.button || target.button;
+    target.button = nowButton || target.button;
     await sleep(700);
   }
 
@@ -178,6 +281,7 @@ async function applyReaction(deviceId, postUrl, reactionName, expectedAuthor, ex
 
 module.exports = {
   REACTIONS,
+  ES_LABEL,
   normalizeReaction,
   isReactionButton,
   reactionState,

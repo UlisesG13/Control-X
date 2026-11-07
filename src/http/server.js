@@ -43,9 +43,22 @@ async function main() {
 
   let xServer;
   let fbServer;
+
+  // Rol por PC: "x" (solo 8787), "facebook" (solo 8788) o "both".
+  const roleRaw = String(process.env.CX_ROLE || 'both').toLowerCase();
+  const role = ['x', 'facebook', 'both'].includes(roleRaw) ? roleRaw : 'both';
+  const targets = role === 'both'
+    ? [{ port: PANEL_X_PORT, panel: 'x', label: 'X' }, { port: PANEL_FB_PORT, panel: 'fb', label: 'Facebook' }]
+    : role === 'x'
+      ? [{ port: PANEL_X_PORT, panel: 'x', label: 'X' }]
+      : [{ port: PANEL_FB_PORT, panel: 'fb', label: 'Facebook' }];
+
+  const servers = [];
   try {
-    xServer = await startServer(PANEL_X_PORT, 'x');
-    fbServer = await startServer(PANEL_FB_PORT, 'fb');
+    for (const t of targets) {
+      const server = await startServer(t.port, t.panel);
+      servers.push({ ...t, server });
+    }
   } catch (e) {
     if (e.code === 'EADDRINUSE') {
       console.error(`El puerto ${e.port} ya está ocupado. Cierra la otra instancia del puente y vuelve a intentar.`);
@@ -54,25 +67,24 @@ async function main() {
     throw e;
   }
 
-  const xUrl = `http://127.0.0.1:${PANEL_X_PORT}/`;
-  const fbUrl = `http://127.0.0.1:${PANEL_FB_PORT}/`;
   console.log('==============================================');
-  console.log(' Puente listo');
-  console.log(' Panel X:        ' + xUrl);
-  console.log(' Panel Facebook: ' + fbUrl);
+  console.log(` Puente listo · rol: ${role}`);
+  for (const s of servers) console.log(` Panel ${s.label}: http://127.0.0.1:${s.port}/`);
   console.log(' adb:            ' + getAdbPath());
   console.log('==============================================');
-  console.log('Deja esta ventana abierta mientras uses los paneles.');
+  console.log('Deja esta ventana abierta mientras uses el panel.');
 
   if (!noOpen) {
-    exec(`start "" "${xUrl}"`);
-    setTimeout(() => { try { exec(`start "" "${fbUrl}"`); } catch (e) {} }, 700);
+    servers.forEach((s, i) => {
+      setTimeout(() => { try { exec(`start "" "http://127.0.0.1:${s.port}/"`); } catch (e) {} }, i * 700);
+    });
   }
 
   process.on('SIGINT', () => {
     console.log('\nCerrando…');
-    try { xServer.close(); } catch (e) {}
-    try { fbServer.close(); } catch (e) {}
+    for (const s of servers) {
+      try { s.server.close(); } catch (e) {}
+    }
     process.exit(0);
   });
 }

@@ -1782,7 +1782,7 @@
       const r = await fetch('/api/devices', { cache: 'no-store' });
       const j = await r.json();
       if (!j.ok) throw new Error(j.error || 'Error');
-      S.configured = (j.devices || []).filter(d => d.configured === true);
+      S.configured = (j.devices || []).filter(d => d.configured === true && (!d.config || d.config.platform !== 'facebook'));
       S.devicesById = new Map(S.configured.map(d => [d.deviceId, d]));
       setConnected(true);
 

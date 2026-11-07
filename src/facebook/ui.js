@@ -107,10 +107,13 @@ async function swipe(deviceId, x1, y1, x2, y2, ms = 350) {
 async function screenSize(deviceId) {
   try {
     const out = await adbText(['-s', deviceId, 'shell', 'wm', 'size']);
-    const m = /(\d+)x(\d+)/.exec(out);
+    // Preferir "Override size" (resolución efectiva) sobre "Physical size".
+    const override = /Override size:\s*(\d+)x(\d+)/i.exec(out);
+    const physical = /Physical size:\s*(\d+)x(\d+)/i.exec(out);
+    const m = override || physical || /(\d+)x(\d+)/.exec(out);
     if (m) return { w: Number(m[1]), h: Number(m[2]) };
   } catch (e) { /* por defecto */ }
-  return { w: 1080, h: 2160 };
+  return { w: 1080, h: 2220 };
 }
 
 // ---------------------------------------------------------------- app

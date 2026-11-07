@@ -10,6 +10,7 @@
   const UI = {
     app: $('app'), chip: $('chip'), chipText: $('chipText'),
     btnTheme: $('btnTheme'), btnDensity: $('btnDensity'), btnHelp: $('btnHelp'),
+    btnXPanel: $('btnXPanel'),
     postUrl: $('postUrl'), urlOk: $('urlOk'), fbPreview: $('fbPreview'),
     reactionName: $('reactionName'), reactionNote: $('reactionNote'),
     speedName: $('speedName'), speedNote: $('speedNote'),
@@ -1109,6 +1110,7 @@
     fetch('/api/health').then(r => r.json()).then(h => {
       if (!h.ok) throw new Error('puente');
       setConnected(true);
+      if (h.role === 'facebook' && UI.btnXPanel) UI.btnXPanel.hidden = true;
       if (h.paused) { S.paused = true; updatePauseUI(); }
     }).catch(() => setConnected(false));
     fetch('/api/status').then(r => r.json()).then(s => { S.lastStatus = s; applyStatus(s); }).catch(() => {});
