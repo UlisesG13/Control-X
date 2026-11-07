@@ -8,7 +8,7 @@
   "6": { "browser": "firefox", "maxAccounts": 0, "profile": "", "navMode": "direct" },
   "7": { "browser": "brave", "maxAccounts": 0, "profile": "", "navMode": "direct" },
   "8": { "browser": "firefox", "maxAccounts": 0, "profile": "", "navMode": "direct" },
-  "9": { "browser": "brave", "maxAccounts": 0, "profile": "", "navMode": "direct" },
+  "9": { "platform": "facebook", "browser": "brave", "maxAccounts": 0, "profile": "", "navMode": "direct" },
   "10": { "browser": "firefox", "maxAccounts": 0, "profile": "", "navMode": "direct" },
   "11": { "browser": "brave", "maxAccounts": 0, "profile": "", "navMode": "direct" },
   "12": { "browser": "firefox", "maxAccounts": 0, "profile": "", "navMode": "direct" },

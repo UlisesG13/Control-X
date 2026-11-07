@@ -6,6 +6,7 @@ agent.conf
 *.bak
 *.etapa*
 *.ui-*
+*.fb-*
 history.json
 Thumbs.db
 desktop.ini

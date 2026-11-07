@@ -1,18 +1,32 @@
 ﻿'use strict';
 
-// Servidor HTTP: puerto, panel y api.
+// Servidor HTTP dual: panel de X en 8787 y panel de Facebook en 8788.
 
 const http = require('http');
 const fs = require('fs');
 const crypto = require('crypto');
 const { exec } = require('child_process');
-const { WSAPI_URL, loadDevicesConfig } = require('../core/config');
+const { WSAPI_URL, loadDevicesConfig, PANEL_X_PORT, PANEL_FB_PORT } = require('../core/config');
 const { findAdb } = require('../core/adb');
 const { Wsapi } = require('../core/wsapi');
 const {
   setAdbPath, setWsapi, setDevicesConfig, getAdbPath, getDevicesConfig
 } = require('../core/appstate');
 const { handler, json } = require('./api');
+
+function startServer(port, panel) {
+  const server = http.createServer((req, res) => {
+    handler(req, res, panel).catch(e => {
+      try { json(res, 500, { ok: false, error: e.message }); } catch (x) {}
+    });
+  });
+  return new Promise((resolve, reject) => {
+    server.once('error', e => { e.port = port; reject(e); });
+    server.once('listening', () => resolve(server));
+    server.listen(port, '127.0.0.1');
+  });
+}
+
 async function main() {
   const noOpen = process.argv.includes('--no-open');
 
@@ -27,39 +41,40 @@ async function main() {
   setDevicesConfig(loadDevicesConfig());
   console.log(` devices.json: ${Object.keys(getDevicesConfig().devices).length} dispositivo(s) configurado(s)`);
 
-  // Puerto fijo: el panel vive solo en http://127.0.0.1:8787/
-  const port = 8787;
-  const server = http.createServer((req, res) => {
-    handler(req, res).catch(e => {
-      try { json(res, 500, { ok: false, error: e.message }); } catch (x) {}
-    });
-  });
-
+  let xServer;
+  let fbServer;
   try {
-    await new Promise((resolve, reject) => {
-      server.once('error', reject);
-      server.once('listening', resolve);
-      server.listen(port, '127.0.0.1');
-    });
+    xServer = await startServer(PANEL_X_PORT, 'x');
+    fbServer = await startServer(PANEL_FB_PORT, 'fb');
   } catch (e) {
     if (e.code === 'EADDRINUSE') {
-      console.error(`El puerto ${port} ya está ocupado. Cierra la otra instancia del puente y vuelve a intentar.`);
+      console.error(`El puerto ${e.port} ya está ocupado. Cierra la otra instancia del puente y vuelve a intentar.`);
       process.exit(1);
     }
     throw e;
   }
 
-  const url = `http://127.0.0.1:${port}/`;
+  const xUrl = `http://127.0.0.1:${PANEL_X_PORT}/`;
+  const fbUrl = `http://127.0.0.1:${PANEL_FB_PORT}/`;
   console.log('==============================================');
-  console.log(' Puente X listo');
-  console.log(' Panel: ' + url);
-  console.log(' adb:   ' + getAdbPath());
+  console.log(' Puente listo');
+  console.log(' Panel X:        ' + xUrl);
+  console.log(' Panel Facebook: ' + fbUrl);
+  console.log(' adb:            ' + getAdbPath());
   console.log('==============================================');
-  console.log('Deja esta ventana abierta mientras uses el panel.');
+  console.log('Deja esta ventana abierta mientras uses los paneles.');
 
-  if (!noOpen) exec(`start "" "${url}"`);
+  if (!noOpen) {
+    exec(`start "" "${xUrl}"`);
+    setTimeout(() => { try { exec(`start "" "${fbUrl}"`); } catch (e) {} }, 700);
+  }
 
-  process.on('SIGINT', () => { console.log('\nCerrando…'); server.close(); process.exit(0); });
+  process.on('SIGINT', () => {
+    console.log('\nCerrando…');
+    try { xServer.close(); } catch (e) {}
+    try { fbServer.close(); } catch (e) {}
+    process.exit(0);
+  });
 }
 
 module.exports = { main };

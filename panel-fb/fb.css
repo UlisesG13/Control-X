@@ -1,0 +1,156 @@
+/* Panel de Facebook: reutiliza styles.css y cambia el acento a azul. */
+
+:root {
+  --accent: #1877f2;
+  --accent-2: #4293ff;
+  --accent-deep: #0b5ed7;
+  --accent-soft: rgba(24, 119, 242, .12);
+}
+
+:root[data-theme="light"] {
+  --accent: #1877f2;
+  --accent-2: #0b5ed7;
+  --accent-deep: #0b4fbf;
+  --accent-soft: rgba(24, 119, 242, .09);
+}
+
+@media (prefers-color-scheme: light) {
+  :root[data-theme="auto"] {
+    --accent: #1877f2;
+    --accent-2: #0b5ed7;
+    --accent-deep: #0b4fbf;
+    --accent-soft: rgba(24, 119, 242, .09);
+  }
+}
+
+.fb-brand {
+  background: linear-gradient(135deg, #1877f2, #4293ff);
+  box-shadow: 0 10px 26px rgba(24, 119, 242, .30);
+}
+.fb-brand svg { fill: #fff; width: 26px; height: 26px; }
+
+.url:focus,
+.palette-input:focus {
+  border-color: rgba(24, 119, 242, .62);
+  box-shadow: 0 0 0 3px rgba(24, 119, 242, .14);
+}
+
+.primary {
+  background: linear-gradient(135deg, #0b5ed7, #1877f2);
+  box-shadow: 0 12px 28px rgba(24, 119, 242, .28);
+}
+.primary.is-stop {
+  background: linear-gradient(135deg, #b91c1c, #ef4444);
+  box-shadow: 0 12px 28px rgba(239, 68, 68, .25);
+}
+
+.speed-btn.active {
+  background: linear-gradient(135deg, rgba(24, 119, 242, .28), rgba(24, 119, 242, .12));
+  border-color: rgba(24, 119, 242, .55);
+}
+:root[data-theme="light"] .speed-btn.active {
+  background: linear-gradient(135deg, #0b5ed7, #1877f2);
+  border-color: transparent;
+}
+@media (prefers-color-scheme: light) {
+  :root[data-theme="auto"] .speed-btn.active {
+    background: linear-gradient(135deg, #0b5ed7, #1877f2);
+    border-color: transparent;
+  }
+}
+
+.handle {
+  color: #69a7ff;
+  background: rgba(24, 119, 242, .10);
+  border-color: rgba(24, 119, 242, .28);
+}
+:root[data-theme="light"] .handle { color: #0b5ed7; }
+
+/* ---------- reacciones ---------- */
+.fb-reactions {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+.reaction-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 8px 4px;
+  font-size: 10.5px;
+  font-weight: 650;
+  color: var(--muted);
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  transition: color var(--speed), border-color var(--speed), background var(--speed), transform var(--speed);
+}
+.reaction-btn .emoji { font-size: 17px; line-height: 1.1; }
+.reaction-btn:hover { color: var(--text); border-color: var(--muted-2); }
+.reaction-btn:active { transform: scale(.96); }
+.reaction-btn.active {
+  color: #fff;
+  background: linear-gradient(135deg, #0b5ed7, #1877f2);
+  border-color: transparent;
+}
+
+.fb-preview {
+  margin-top: 9px;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg-2);
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.fb-preview:empty { display: none; }
+.fb-preview b { color: var(--text); }
+.fb-preview .fb-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-top: 3px;
+}
+
+.fb-note {
+  margin-top: 10px;
+  font-size: 10.5px;
+  color: var(--muted-2);
+  line-height: 1.45;
+}
+
+.tag.facebook { color: #1877f2; background: rgba(24, 119, 242, .12); }
+:root[data-theme="light"] .tag.facebook { color: #0b5ed7; background: rgba(24, 119, 242, .10); }
+.brow .bname { width: auto; }
+
+/* ---------- estadísticas de 4 ---------- */
+.fb-stats { grid-template-columns: repeat(2, 1fr); }
+.stat.info .stat-ico { color: #69a7ff; background: rgba(24, 119, 242, .12); }
+.stat.info .num { color: #69a7ff; }
+:root[data-theme="light"] .stat.info .num { color: #0b5ed7; }
+
+.pill.info { color: #69a7ff; background: rgba(24, 119, 242, .12); border-color: rgba(24, 119, 242, .25); }
+:root[data-theme="light"] .pill.info { color: #0b5ed7; }
+
+/* ---------- runbar ---------- */
+.runbar-fill { background: linear-gradient(90deg, #0b5ed7, #1877f2, #4293ff); }
+.runbar-dot { background: #1877f2; box-shadow: 0 0 0 4px rgba(24, 119, 242, .16); }
+
+/* ---------- tarjetas ---------- */
+.device.run { border-left-color: #1877f2; box-shadow: 0 0 0 1px rgba(24, 119, 242, .18); }
+.dev-badge.run { color: #69a7ff; background: rgba(24, 119, 242, .12); border-color: rgba(24, 119, 242, .28); }
+.dev-no { color: var(--text); }
+
+.acc-row.already .dot { background: #4293ff; }
+
+/* ---------- móvil ---------- */
+@media (max-width: 680px) {
+  .fb-stats { grid-template-columns: repeat(2, 1fr); }
+  .fb-reactions { grid-template-columns: repeat(4, 1fr); }
+  .fb-reactions .reaction-btn { font-size: 9.5px; padding: 7px 2px; }
+  .fb-reactions .emoji { font-size: 15px; }
+}

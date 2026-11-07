@@ -5,7 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const {
-  STATIC_FILES, ROOT, loadDevicesConfig, normalizeOnlyAccounts,
+  STATIC_FILES, STATIC_FILES_FB, ROOT, loadDevicesConfig, normalizeOnlyAccounts,
   normalizeMaxAccounts, normalizePace
 } = require('../core/config');
 const { state } = require('../core/state');
@@ -14,6 +14,8 @@ const { getAdbPath, getWsapi } = require('../core/appstate');
 const { adb, adbText } = require('../core/adb');
 const history = require('../core/history');
 const { runBatch } = require('../batch/runner');
+const { resolveFacebookUrl } = require('../facebook/url');
+const fbAccounts = require('../facebook/accounts');
 function json(res, code, obj) {
   const body = JSON.stringify(obj);
   res.writeHead(code, {
@@ -61,12 +63,13 @@ async function deviceDiag(id) {
   return out;
 }
 
-async function handler(req, res) {
+async function handler(req, res, panel) {
   const u = new URL(req.url, 'http://127.0.0.1');
   const p = u.pathname;
+  const staticFiles = panel === 'fb' ? STATIC_FILES_FB : STATIC_FILES;
 
-  if (req.method === 'GET' && STATIC_FILES[p]) {
-    const [rel, type] = STATIC_FILES[p];
+  if (req.method === 'GET' && staticFiles[p]) {
+    const [rel, type] = staticFiles[p];
     fs.readFile(path.join(ROOT, rel), (err, buf) => {
       if (err) { res.writeHead(404); res.end('No encontrado'); return; }
       res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store' });
@@ -137,21 +140,36 @@ async function handler(req, res) {
       const ids = Array.isArray(body.deviceIds) ? body.deviceIds : [];
       const conc = Number(body.concurrency || 1);
       if (!ids.length) return json(res, 400, { ok: false, error: 'Sin dispositivos' });
-      if (!['open', 'like', 'openlike', 'profileloop'].includes(action)) {
+      if (!['open', 'like', 'openlike', 'profileloop', 'fbloop'].includes(action)) {
         return json(res, 400, { ok: false, error: 'Acción inválida' });
+      }
+
+      const requestedPlatform = String(body.platform || '').toLowerCase();
+      const isFb = action === 'fbloop' || requestedPlatform === 'facebook';
+      const reaction = String(body.reaction || 'Like').toLowerCase();
+      if (isFb && !['like', 'love', 'care', 'haha', 'wow', 'sad', 'angry'].includes(reaction)) {
+        return json(res, 400, { ok: false, error: 'Reacción no válida' });
       }
 
       const deviceConfigs = body.deviceConfigs && typeof body.deviceConfigs === 'object' &&
         !Array.isArray(body.deviceConfigs) ? body.deviceConfigs : {};
-      const onlyAccounts = normalizeOnlyAccounts(body.onlyAccounts);
+      const onlyAccounts = isFb
+        ? (Array.isArray(body.onlyAccounts)
+          ? body.onlyAccounts.map(x => String(x || '').trim()).filter(Boolean)
+          : [])
+        : normalizeOnlyAccounts(body.onlyAccounts);
       const onlyByDevRaw = body.onlyAccountsByDevice && typeof body.onlyAccountsByDevice === 'object' &&
         !Array.isArray(body.onlyAccountsByDevice) ? body.onlyAccountsByDevice : {};
       const onlyAccountsByDevice = {};
       for (const [k, v] of Object.entries(onlyByDevRaw)) {
-        const list = normalizeOnlyAccounts(v);
+        const list = isFb
+          ? (Array.isArray(v) ? v : [v]).map(x => String(x || '').trim()).filter(Boolean)
+          : normalizeOnlyAccounts(v);
         if (list.length) onlyAccountsByDevice[k] = list;
       }
       const opts = {
+        platform: isFb ? 'facebook' : 'x',
+        reaction: isFb ? reaction : '',
         profile: String(body.profile || '').trim().replace(/^@/, ''),
         returnToStart: body.returnToStart !== false,
         maxAccounts: normalizeMaxAccounts(body.maxAccounts),
@@ -171,20 +189,27 @@ async function handler(req, res) {
           : null,
         pace: normalizePace(body.pace)
       };
-      if (action === 'profileloop') {
-        if (opts.profile && !/^[A-Za-z0-9_]{1,15}$/.test(opts.profile)) {
-          return json(res, 400, { ok: false, error: 'Nombre de perfil no válido' });
+      if (isFb) {
+        const FB_URL = /^https?:\/\/(www\.|m\.)?(facebook\.com\/(share\/p\/[A-Za-z0-9]+\/?|[A-Za-z0-9_.-]+\/posts\/\d+|story\.php\?[^\s]+|permalink\.php\?[^\s]+)|fb\.watch\/[A-Za-z0-9_-]+)/i;
+        if (!opts.postUrl || !FB_URL.test(opts.postUrl)) {
+          return json(res, 400, { ok: false, error: 'URL de Facebook no válida' });
         }
-        for (const v of Object.values(deviceConfigs)) {
-          if (!v || v.profile == null) continue;
-          const p = String(v.profile).trim().replace(/^@/, '');
-          if (p && !/^[A-Za-z0-9_]{1,15}$/.test(p)) {
-            return json(res, 400, { ok: false, error: 'Perfil por dispositivo no válido' });
+      } else {
+        if (action === 'profileloop') {
+          if (opts.profile && !/^[A-Za-z0-9_]{1,15}$/.test(opts.profile)) {
+            return json(res, 400, { ok: false, error: 'Nombre de perfil no válido' });
+          }
+          for (const v of Object.values(deviceConfigs)) {
+            if (!v || v.profile == null) continue;
+            const p = String(v.profile).trim().replace(/^@/, '');
+            if (p && !/^[A-Za-z0-9_]{1,15}$/.test(p)) {
+              return json(res, 400, { ok: false, error: 'Perfil por dispositivo no válido' });
+            }
           }
         }
-      }
-      if (opts.postUrl && !/^https?:\/\/(www\.)?(x|twitter)\.com\/[A-Za-z0-9_]+\/status\/\d+$/i.test(opts.postUrl)) {
-        return json(res, 400, { ok: false, error: 'URL de post no válida' });
+        if (opts.postUrl && !/^https?:\/\/(www\.)?(x|twitter)\.com\/[A-Za-z0-9_]+\/status\/\d+$/i.test(opts.postUrl)) {
+          return json(res, 400, { ok: false, error: 'URL de post no válida' });
+        }
       }
 
       if (state.running) return json(res, 409, { ok: false, error: 'Ya hay una tarea en curso' });
@@ -241,6 +266,29 @@ async function handler(req, res) {
     if (!id) return json(res, 400, { ok: false, error: 'Falta deviceId' });
     try {
       return json(res, 200, { ok: true, ...(await deviceDiag(id)) });
+    } catch (e) {
+      return json(res, 500, { ok: false, error: e.message });
+    }
+  }
+
+  if (req.method === 'GET' && p === '/api/fb/resolve') {
+    const raw = String(u.searchParams.get('url') || '').trim();
+    if (!raw) return json(res, 400, { ok: false, error: 'Falta url' });
+    try {
+      const r = await resolveFacebookUrl(raw);
+      return json(res, 200, { ok: true, ...r });
+    } catch (e) {
+      return json(res, 500, { ok: false, error: e.message });
+    }
+  }
+
+  if (req.method === 'GET' && p === '/api/fb/accounts') {
+    const id = String(u.searchParams.get('deviceId') || '').trim();
+    if (!id) return json(res, 400, { ok: false, error: 'Falta deviceId' });
+    if (state.running) return json(res, 409, { ok: false, error: 'Hay un lote en curso' });
+    try {
+      const r = await fbAccounts.listAccounts(id);
+      return json(res, 200, { ok: true, deviceId: id, ...r });
     } catch (e) {
       return json(res, 500, { ok: false, error: e.message });
     }

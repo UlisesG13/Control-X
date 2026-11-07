@@ -14,6 +14,7 @@ const {
 const { runProfileLoop } = require('../brave/flow');
 const { runProfileLoopFirefox } = require('../firefox/flow');
 const { ffTabCount, ffCloseExtraTabs } = require('../firefox/accounts');
+const { runFacebookLoop } = require('../facebook/flow');
 const READY_JS = `(() => {
   const has = s => !!document.querySelector(s);
   return JSON.stringify({
@@ -89,6 +90,21 @@ async function doDevice(dev, action, slot, opts) {
     // Arranque escalonado según la velocidad elegida.
     const pace = normalizePace(opts && opts.pace);
     await sleepStop(Math.floor(Math.random() * Math.max(1, pace.startJitter)));
+
+    if (opts && (opts.platform === 'facebook' || action === 'fbloop')) {
+      setState('run', 'Preparando Facebook.');
+      const res = await runFacebookLoop(id, opts || {}, {
+        deviceId: id,
+        no,
+        setState,
+        stopped: () => state.stop,
+        log: (level, msg) => log(level, msg, { deviceId: id, no, platform: 'facebook' })
+      });
+      const stRes = resultState(res);
+      setState(stRes, res.summary);
+      log(resultLevel(stRes), `${tag} ${res.summary}`, { deviceId: id, no });
+      return res;
+    }
 
     if (action === 'profileloop' && opts && opts.browser === 'firefox') {
       setState('run', 'Preparando Firefox…');
@@ -265,7 +281,7 @@ async function doDevice(dev, action, slot, opts) {
     }
     setState('err', e.message);
     log('err', `${tag} ${e.message}`, { deviceId: id, no });
-    return { ok: false, error: e.message };
+    return { ok: false, fail: 1, skipped: 0, okCount: 0, error: e.message, summary: e.message };
   } finally {
     if (cdp) cdp.close();
     if (forwardDone) await removeForward(id, port);
@@ -279,7 +295,7 @@ function combineDeviceResults(parts, expected) {
   let okCount = 0, fail = 0, skipped = 0, ok = parts.length === expected, stopped = false;
   const labels = [];
   for (const { browser, r } of parts) {
-    const name = browser === 'firefox' ? 'Firefox' : 'Brave';
+    const name = browser === 'firefox' ? 'Firefox' : (browser === 'facebook' ? 'Facebook' : 'Brave');
     if (r.stopped) {
       stopped = true;
       labels.push(`${name}: detenido`);

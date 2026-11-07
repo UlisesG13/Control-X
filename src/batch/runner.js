@@ -74,17 +74,35 @@ async function runBatch(action, deviceIds, concurrency, opts) {
 
       // En profileloop se recorren todos los navegadores configurados:
       // por defecto Brave y Firefox, uno después del otro en el mismo móvil.
-      const browsers = (action === 'profileloop' && Array.isArray(devOpts.browsers) && devOpts.browsers.length)
-        ? devOpts.browsers.slice()
-        : [devOpts.browser];
-      const onlyAccounts = normalizeOnlyAccounts(
-        onlyByDev[String(dev.no)] || onlyByDev[dev.deviceId] || onlyAll
-      );
-      log('info',
-        `#${dev.no} config: ${browsers.join(' + ')}, maxAccounts=${devOpts.maxAccounts || 'todas'}, ` +
-        `perfil=@${devOpts.profile || '(sin perfil)'}, navMode=${devOpts.navMode}` +
-        (onlyAccounts.length ? `, solo cuentas: ${onlyAccounts.map(h => '@' + h).join(', ')}` : ''),
-        { deviceId: dev.deviceId, no: dev.no });
+      // En Facebook hay una sola "pasada" (la app nativa), sin navegadores.
+      const platform = action === 'fbloop'
+        ? 'facebook'
+        : (devOpts.platform === 'facebook' ? 'facebook' : 'x');
+      const browsers = platform === 'facebook'
+        ? ['facebook']
+        : ((action === 'profileloop' && Array.isArray(devOpts.browsers) && devOpts.browsers.length)
+          ? devOpts.browsers.slice()
+          : [devOpts.browser]);
+
+      const rawOnly = (opts && opts.onlyAccounts) || [];
+      const rawByDev = (opts && opts.onlyAccountsByDevice) || {};
+      const fbOnlyRaw = rawByDev[String(dev.no)] || rawByDev[dev.deviceId] || rawOnly;
+      const onlyAccounts = platform === 'facebook'
+        ? (Array.isArray(fbOnlyRaw) ? fbOnlyRaw.map(x => String(x || '').trim()).filter(Boolean) : [])
+        : normalizeOnlyAccounts(onlyByDev[String(dev.no)] || onlyByDev[dev.deviceId] || onlyAll);
+
+      if (platform === 'facebook') {
+        log('info',
+          `#${dev.no} Facebook, reacción=${(opts && opts.reaction) || 'Like'}` +
+          (onlyAccounts.length ? `, cuentas: ${onlyAccounts.join(', ')}` : ', todas las cuentas'),
+          { deviceId: dev.deviceId, no: dev.no, platform });
+      } else {
+        log('info',
+          `#${dev.no} config: ${browsers.join(' + ')}, maxAccounts=${devOpts.maxAccounts || 'todas'}, ` +
+          `perfil=@${devOpts.profile || '(sin perfil)'}, navMode=${devOpts.navMode}` +
+          (onlyAccounts.length ? `, solo cuentas: ${onlyAccounts.map(h => '@' + h).join(', ')}` : ''),
+          { deviceId: dev.deviceId, no: dev.no, platform });
+      }
 
       const parts = [];
       for (const browser of browsers) {
@@ -106,7 +124,10 @@ async function runBatch(action, deviceIds, concurrency, opts) {
           // Pausa entre Brave y Firefox para no encadenar acciones.
           try { await sleepStop(paceDelay(pace, 'browserMin', 'browserMax')); } catch (e) { break; }
         }
-        const r = await doDevice(dev, action, slot, { ...devOpts, browser, onlyAccounts });
+        const r = await doDevice(dev, action, slot, {
+          ...devOpts, browser, onlyAccounts, platform,
+          reaction: opts && opts.reaction
+        });
         parts.push({ browser, r });
       }
 
@@ -150,10 +171,14 @@ async function runBatch(action, deviceIds, concurrency, opts) {
     addHistory({
       at: new Date().toISOString(),
       action,
+      platform: (action === 'fbloop' || (opts && opts.platform === 'facebook')) ? 'facebook' : 'x',
+      reaction: (opts && opts.reaction) || '',
       postUrl: (opts && opts.postUrl) || '',
       profile: (opts && opts.profile) || '',
       speed: (opts && opts.speedName) || '',
-      browsers: (opts && Array.isArray(opts.browsers)) ? opts.browsers.slice() : null,
+      browsers: action === 'fbloop'
+        ? ['facebook']
+        : ((opts && Array.isArray(opts.browsers)) ? opts.browsers.slice() : null),
       devices: devices.map(d => ({ id: d.deviceId, no: d.no })),
       total: state.total,
       done: state.done,

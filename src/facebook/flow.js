@@ -1,0 +1,238 @@
+'use strict';
+
+// Facebook: recorrido de cuentas con una sola reacción por corrida.
+
+const ui = require('./ui');
+const accounts = require('./accounts');
+const post = require('./post');
+const { resolveFacebookUrl } = require('./url');
+const { adbText } = require('../core/adb');
+const { sleep } = require('../core/util');
+const { sleepStop, throwIfStopped } = require('../core/errors');
+const { normalizeMaxAccounts, normalizePace, paceDelay } = require('../core/config');
+
+async function batteryLevel(deviceId) {
+  try {
+    const out = await adbText(['-s', deviceId, 'shell', 'dumpsys', 'battery']);
+    const m = /level:\s*(\d+)/.exec(out);
+    return m ? Number(m[1]) : null;
+  } catch (e) { return null; }
+}
+
+function hardBlock(kind) {
+  return ['checkpoint', 'suspended', 'blocked', 'session'].includes(kind);
+}
+
+async function runFacebookLoop(deviceId, opts, ctx) {
+  const o = opts || {};
+  const postUrl = String(o.postUrl || '').trim();
+  const reaction = post.normalizeReaction(o.reaction);
+  const maxAccounts = normalizeMaxAccounts(o.maxAccounts);
+  const only = (Array.isArray(o.onlyAccounts) ? o.onlyAccounts : [])
+    .map(x => String(x || '').trim()).filter(Boolean);
+  const returnToStart = o.returnToStart !== false;
+  const pace = normalizePace(o.pace);
+
+  const setState = (st, msg) => { try { ctx.setState(st, msg); } catch (e) {} };
+  const log = (level, msg) => { try { ctx.log(level, msg); } catch (e) {} };
+  const stopped = () => { try { return !!ctx.stopped(); } catch (e) { return false; } };
+
+  if (!postUrl) throw new Error('Falta la URL de Facebook');
+
+  setState('run', 'Comprobando dispositivo.');
+  const st = await adbText(['-s', deviceId, 'get-state']);
+  if (!/device/.test(st)) throw new Error('Dispositivo no disponible (' + st + ')');
+
+  if (!(await ui.isInstalled(deviceId))) throw new Error('Facebook no está instalado');
+  const version = await ui.appVersion(deviceId);
+
+  const resolved = await resolveFacebookUrl(postUrl);
+  const openUrl = resolved.url || postUrl;
+
+  const battery = await batteryLevel(deviceId);
+  if (battery != null && battery <= 5) {
+    log('warn', `#${ctx.no || ''} Batería al ${battery}%: conecta el móvil antes de un lote largo`.trim());
+  }
+
+  await ui.wake(deviceId);
+  setState('run', 'Leyendo cuentas de Facebook.');
+  await ui.resetToFeed(deviceId);
+
+  let listed;
+  try {
+    listed = await accounts.listAccounts(deviceId);
+  } catch (e) {
+    throw new Error('No se pudieron leer las cuentas: ' + e.message);
+  }
+
+  const allNames = listed.accounts || [];
+  if (!allNames.length) throw new Error('No hay cuentas de Facebook en el selector');
+  log('info', `Cuentas en Facebook: ${allNames.join(', ')}`);
+  log('info', `Facebook ${version || '(versión no confirmada)'}`);
+  log('info', `Publicación: ${openUrl}`);
+  if (resolved.author) log('info', `Autor: ${resolved.author}`);
+
+  const matches = name => !only.length ||
+    only.some(x => accounts.plain(x) === accounts.plain(name));
+  let names = allNames.filter(matches);
+  if (!names.length) throw new Error('Ninguna cuenta coincide con la selección');
+
+  const initialAccount = listed.current || names[0];
+  const startAccount = names.some(n => accounts.plain(n) === accounts.plain(initialAccount))
+    ? initialAccount
+    : names[0];
+
+  let order = [startAccount, ...names.filter(n => accounts.plain(n) !== accounts.plain(startAccount))];
+  if (maxAccounts > 0) order = order.slice(0, maxAccounts);
+
+  log('info', `Cuenta inicial ${initialAccount}. Orden: ${order.join(', ')}`);
+  log('info', `Reacción: ${reaction}`);
+
+  let ok = 0;
+  let already = 0;
+  let skipped = 0;
+  let fail = 0;
+  let consecutiveBlocks = 0;
+  let stoppedFlag = false;
+  const results = [];
+
+  for (let i = 0; i < order.length; i++) {
+    if (stopped()) { stoppedFlag = true; break; }
+    throwIfStopped();
+
+    const name = order[i];
+    const where = `Cuenta ${i + 1}/${order.length} ${name}`;
+    setState('run', `${where}: cambiando de cuenta.`);
+
+    let sw;
+    try {
+      sw = await accounts.switchTo(deviceId, name);
+    } catch (e) {
+      sw = { ok: false, error: e.message };
+    }
+
+    if (!sw.ok) {
+      const xml = await ui.dump(deviceId, 'switch-fail');
+      const block = sw.block
+        ? { kind: sw.block, text: sw.error || 'sesión caducada' }
+        : ui.detectBlock(xml);
+      const detail = block
+        ? (block.kind === 'session' ? 'sesión caducada, se omite' : block.text)
+        : (sw.error || 'No se pudo cambiar de cuenta');
+      skipped++;
+      results.push({ name, status: 'skip', detail, block: block ? block.kind : 'account' });
+      log('warn', `${where}: ${detail}`);
+
+      if (sw.loggedOut || (block && block.kind === 'session')) {
+        const recovered = await accounts.pickFromChooser(deviceId, initialAccount).catch(() => false);
+        if (!recovered) {
+          stoppedFlag = true;
+          log('err', `Sesión cerrada y no se pudo volver a ${initialAccount}; se detiene el equipo`);
+          break;
+        }
+        log('warn', `Sesión de ${name} caducada; vuelto a ${initialAccount}`);
+        consecutiveBlocks = 0;
+        await ui.resetToFeed(deviceId);
+        continue;
+      }
+
+      if (block && hardBlock(block.kind)) {
+        consecutiveBlocks++;
+        if (consecutiveBlocks >= 2) {
+          stoppedFlag = true;
+          log('warn', 'Dos bloqueos consecutivos: se detiene este equipo');
+          break;
+        }
+      } else {
+        consecutiveBlocks = 0;
+      }
+      await ui.resetToFeed(deviceId);
+      continue;
+    }
+
+    consecutiveBlocks = 0;
+    setState('run', `${where}: abriendo publicación.`);
+
+    let res;
+    try {
+      res = await post.applyReaction(deviceId, openUrl, reaction, resolved.author, resolved.text);
+    } catch (e) {
+      res = { status: 'fail', detail: e.message, author: '', reaction };
+    }
+
+    if (res.status === 'ok') {
+      ok++;
+      results.push({ name, status: 'ok', detail: res.detail, author: res.author });
+      log('ok', `${where}: ${res.detail}`);
+    } else if (res.status === 'already') {
+      already++;
+      results.push({ name, status: 'already', detail: res.detail, author: res.author });
+      log('ok', `${where}: ya tenía ${reaction}`);
+    } else if (res.status === 'skip') {
+      skipped++;
+      results.push({ name, status: 'skip', detail: res.detail, block: res.block || 'block' });
+      log('warn', `${where}: ${res.detail}`);
+      if (res.block && hardBlock(res.block)) {
+        consecutiveBlocks++;
+        if (consecutiveBlocks >= 2) {
+          stoppedFlag = true;
+          log('warn', 'Dos bloqueos consecutivos: se detiene este equipo');
+          break;
+        }
+      } else {
+        consecutiveBlocks = 0;
+      }
+    } else {
+      fail++;
+      results.push({ name, status: 'fail', detail: res.detail, author: res.author });
+      log('err', `${where}: ${res.detail}`);
+      consecutiveBlocks = 0;
+    }
+
+    if (i < order.length - 1) {
+      // Vuelve al feed para que el menú quede accesible en la siguiente cuenta.
+      await ui.resetToFeed(deviceId);
+      try {
+        await sleepStop(paceDelay(pace, 'accountMin', 'accountMax'));
+      } catch (e) {
+        stoppedFlag = true;
+        break;
+      }
+    }
+  }
+
+  if (returnToStart && initialAccount && !stoppedFlag) {
+    setState('run', `Volviendo a ${initialAccount}.`);
+    let back = { ok: false };
+    try {
+      const cur = await accounts.currentAccount(deviceId);
+      if (accounts.plain(cur) === accounts.plain(initialAccount)) back = { ok: true };
+      else back = await accounts.switchTo(deviceId, initialAccount);
+    } catch (e) {
+      back = { ok: false };
+    }
+    if (!back.ok) {
+      back = { ok: await accounts.pickFromChooser(deviceId, initialAccount).catch(() => false) };
+    }
+    if (!back.ok) log('warn', `No se pudo volver a ${initialAccount}`);
+  }
+
+  const okCount = ok + already;
+  const summary = `${okCount} OK, ${skipped} omitidas, ${fail} fallos de ${order.length}`;
+  const finalState = fail > 0 ? 'err' : (skipped > 0 ? 'skip' : 'ok');
+  setState(finalState, summary);
+  log(finalState === 'err' ? 'err' : (finalState === 'skip' ? 'warn' : 'ok'), summary);
+
+  return {
+    ok: fail === 0 && !stoppedFlag,
+    stopped: stoppedFlag,
+    okCount,
+    fail,
+    skipped,
+    summary,
+    reaction,
+    accounts: results
+  };
+}
+
+module.exports = { runFacebookLoop };

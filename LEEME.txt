@@ -28,8 +28,9 @@ Cómo se arranca
 ---------------
 Doble clic en:  iniciar.bat
 
-Se abre una ventana negra (el puente) y el panel en el navegador:
-  http://127.0.0.1:8787/
+Se abre una ventana negra (el puente) y los paneles en el navegador:
+  http://127.0.0.1:8787/  (X)
+  http://127.0.0.1:8788/  (Facebook)
 
 Deja la ventana negra abierta mientras usas el panel.
 Para cerrar todo: cierra la ventana negra.
@@ -178,9 +179,11 @@ Solución de problemas
                                    cambió el diseño. Abre el perfil a mano y
                                    comprueba que se ven publicaciones.
 
-El puente escucha siempre en http://127.0.0.1:8787/ (solo loopback). Si el
-puerto está ocupado, se cierra con un aviso claro en vez de saltar a otro
-puerto: cierra la instancia anterior y vuelve a arrancar.
+El puente escucha en dos puertos, siempre en loopback:
+  Panel X:        http://127.0.0.1:8787/
+  Panel Facebook: http://127.0.0.1:8788/
+Si alguno está ocupado, se cierra con un aviso claro: cierra la instancia
+anterior y vuelve a arrancar.
 
 Panel
 -----
@@ -194,22 +197,38 @@ Panel
 - Registro con filtros, copia y descarga; atajos de teclado y acciones rápidas.
 - Tema oscuro/claro/automático, densidad y vista lista/muro persistidas.
 
+Panel Facebook (8788)
+---------------------
+- Reacciones seleccionables: Like, Love, Care, Haha, Wow, Sad, Angry.
+  Se elige una por corrida.
+- Las cuentas se leen del selector de perfiles del móvil en cada corrida.
+  No hay listas fijas: si una cuenta se agrega, desaparece o es baneada,
+  la siguiente corrida lo refleja.
+- Si una cuenta tiene la sesión caducada o pide checkpoint, se omite y se
+  vuelve a la cuenta inicial; dos bloqueos seguidos detienen el equipo.
+- Captura, diagnóstico, historial e informe propios, separados de X.
+- Los equipos de Facebook se marcan con "platform": "facebook" en devices.json.
+- El puente resuelve enlaces cortos share/p a la URL canónica antes de abrir.
+
 
 Archivos
 --------
-panel/        Interfaz separada: index.html (estructura), styles.css (estilos)
-              y app.js (lógica). Se sirve desde el puente.
+panel/        Interfaz de X: index.html, styles.css y app.js.
+panel-fb/     Interfaz de Facebook: index.html, fb.css y app.js.
+              Comparte styles.css y se sirve en 8788.
 src/core/     Núcleo del puente: config, errors, logger, state, adb, wsapi,
               suspension y appstate.
 src/brave/    Flujo de Brave: CDP, cuentas, suspensión y Like.
 src/firefox/  Flujo de Firefox: UI, cuentas, Like y verificación.
+src/facebook/ Flujo de Facebook: UI, cuentas, publicación, reacciones,
+              URL canónica y recorrido.
 src/batch/    Lote: un dispositivo (device.js) y la cola con concurrencia
               y ritmo (runner.js).
-src/http/     Servidor HTTP y API: server.js (arranque, puerto, panel) y
-              api.js (rutas, SSE, estáticos).
+src/http/     Servidor dual (X 8787 / Facebook 8788) y API: server.js y
+              api.js (rutas, SSE, estáticos, historial, captura y diagnóstico).
 puente.js    Entrada fina: arranca el servidor de src/http/server.js.
-devices.json Configuración por móvil: navegadores, cuentas máximas y perfil.
-iniciar.bat  Arranca el puente y abre el panel.
+devices.json Configuración por móvil: plataforma, navegadores, cuentas y perfil.
+iniciar.bat  Arranca el puente y abre los dos paneles.
 LEEME.txt    Este archivo.
 
 Arquitectura
@@ -220,8 +239,10 @@ El núcleo está en src/core/:
   suspension.js, appstate.js, history.js.
 Brave está en src/brave/ (cdp.js, accounts.js, flow.js).
 Firefox está en src/firefox/ (ui.js, accounts.js, like.js, flow.js).
+Facebook está en src/facebook/ (ui.js, accounts.js, post.js, flow.js, url.js).
 El lote está en src/batch/ (device.js, runner.js).
 El servidor y la API están en src/http/ (server.js, api.js).
-El panel está en panel/ (index.html, styles.css, app.js) y se sirve estático.
+Los paneles están en panel/ (X) y panel-fb/ (Facebook); ambos se sirven
+estáticos, X en 8787 y Facebook en 8788.
 Arquitectura por etapas completa: no hay dependencias ni build.
 

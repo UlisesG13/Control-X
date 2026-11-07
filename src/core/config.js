@@ -17,6 +17,19 @@ const STATIC_FILES = {
   '/app.js': ['panel/app.js', 'application/javascript; charset=utf-8']
 };
 
+// Panel independiente de Facebook en 8788. Reutiliza styles.css y añade fb.css.
+const STATIC_FILES_FB = {
+  '/': ['panel-fb/index.html', 'text/html; charset=utf-8'],
+  '/panel.html': ['panel-fb/index.html', 'text/html; charset=utf-8'],
+  '/index.html': ['panel-fb/index.html', 'text/html; charset=utf-8'],
+  '/styles.css': ['panel/styles.css', 'text/css; charset=utf-8'],
+  '/fb.css': ['panel-fb/fb.css', 'text/css; charset=utf-8'],
+  '/app.js': ['panel-fb/app.js', 'application/javascript; charset=utf-8']
+};
+
+const PANEL_X_PORT = 8787;
+const PANEL_FB_PORT = 8788;
+
 const WSAPI_URL = 'ws://127.0.0.1:22223';
 const X_URL = 'https://x.com/home';
 const ACCOUNTS_URL = 'https://x.com/account/switch';
@@ -29,6 +42,7 @@ const MAX_SLOTS = 10;
 const DEVICES_CONF = path.join(ROOT, 'devices.json');
 
 const DEFAULT_DEVICE_CFG = {
+  platform: 'x',
   browser: 'brave',
   maxAccounts: 0,
   profile: '',
@@ -92,6 +106,8 @@ function normalizeBrowsers(raw, fallback) {
 function normalizeDeviceCfg(raw, base) {
   const d = { ...DEFAULT_DEVICE_CFG, ...(base || {}) };
   const r = raw && typeof raw === 'object' ? raw : {};
+  const platform = String(r.platform != null ? r.platform : d.platform).toLowerCase() === 'facebook'
+    ? 'facebook' : 'x';
   const browser = String(r.browser != null ? r.browser : d.browser).toLowerCase() === 'firefox'
     ? 'firefox' : 'brave';
   const browsers = normalizeBrowsers(
@@ -103,6 +119,7 @@ function normalizeDeviceCfg(raw, base) {
   const navMode = String(r.navMode != null ? r.navMode : d.navMode).toLowerCase() === 'xsearch'
     ? 'xsearch' : 'direct';
   return {
+    platform,
     browser,
     browsers,
     maxAccounts: normalizeMaxAccounts(r.maxAccounts != null ? r.maxAccounts : d.maxAccounts),
@@ -138,6 +155,7 @@ function resolveDeviceCfg(dev, opts) {
   const panelCfg = panelAll[String(dev.no)] || panelAll[dev.deviceId] || {};
   const hasPanelCfg = !!(panelAll[String(dev.no)] || panelAll[dev.deviceId]);
   const legacy = hasPanelCfg ? {} : {
+    platform: opts && opts.platform,
     browser: opts && opts.browser,
     maxAccounts: opts && opts.maxAccounts,
     profile: opts && opts.profile,
@@ -151,6 +169,9 @@ function resolveDeviceCfg(dev, opts) {
 module.exports = {
   ROOT,
   STATIC_FILES,
+  STATIC_FILES_FB,
+  PANEL_X_PORT,
+  PANEL_FB_PORT,
   WSAPI_URL,
   X_URL,
   ACCOUNTS_URL,

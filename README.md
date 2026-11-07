@@ -1,8 +1,9 @@
 # Control X
 
-Automatización local para dar Like en X desde móviles Android conectados por
-adb. El puente expone un panel web y una API HTTP, y trabaja con dos
-navegadores por dispositivo: Brave (por CDP) y Firefox (por accesibilidad).
+Automatización local para dar Like en X y reacciones en Facebook desde móviles
+Android conectados por adb. El puente expone dos paneles web y una API HTTP.
+En X trabaja con Brave (CDP) y Firefox (accesibilidad); en Facebook usa la app
+nativa por accesibilidad.
 
 ## Arranque
 
@@ -16,8 +17,13 @@ o directamente:
 node puente.js
 ```
 
-El panel se abre en `http://127.0.0.1:8787` (siempre ese puerto, solo
-loopback). Si el puerto está ocupado, el puente se detiene con un aviso.
+Los paneles se abren en:
+
+- X: `http://127.0.0.1:8787`
+- Facebook: `http://127.0.0.1:8788`
+
+Ambos son loopback. Si un puerto está ocupado, el puente se detiene con un
+aviso.
 
 ## Panel
 
@@ -30,16 +36,29 @@ loopback). Si el puerto está ocupado, el puente se detiene con un aviso.
 - Cola editable, registro con filtros y atajos de teclado.
 - Tema oscuro/claro/automático y densidad compacta.
 
+## Panel de Facebook (8788)
+
+- Reacciones seleccionables: Like, Love, Care, Haha, Wow, Sad, Angry (una por corrida).
+- Cuentas leídas del selector de perfiles del móvil en cada corrida.
+- Si una sesión está caducada o pide checkpoint, se omite y se vuelve a la
+  cuenta inicial; dos bloqueos seguidos detienen el equipo.
+- Captura, diagnóstico, historial e informe propios.
+- Enlaces `share/p`, `posts`, `story.php` y `permalink.php`; los cortos se
+  resuelven a la URL canónica antes de abrir.
+- Los equipos de Facebook se marcan con `"platform": "facebook"` en `devices.json`.
+
 ## Estructura
 
-- `puente.js`: entrada fina; arranca el servidor.
+- `puente.js`: entrada fina; arranca el servidor dual.
 - `src/core/`: configuración, estado, logs, adb, CXT y suspensiones.
 - `src/brave/`: flujo de Brave por CDP.
 - `src/firefox/`: flujo de Firefox por accesibilidad.
+- `src/facebook/`: flujo de Facebook (cuentas, post, reacciones, URL).
 - `src/batch/`: ejecución por dispositivo y cola del lote.
-- `src/http/`: servidor, API, SSE y archivos estáticos.
-- `panel/`: interfaz web.
-- `devices.json`: configuración por móvil (navegadores, cuentas y perfil).
+- `src/http/`: servidor dual, API, SSE y archivos estáticos.
+- `panel/`: panel de X.
+- `panel-fb/`: panel de Facebook.
+- `devices.json`: configuración por móvil (plataforma, navegadores y perfil).
 
 ## Requisitos
 
