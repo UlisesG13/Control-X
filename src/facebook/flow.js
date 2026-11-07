@@ -8,6 +8,7 @@ const post = require('./post');
 const { resolveFacebookUrl } = require('./url');
 const { adbText } = require('../core/adb');
 const { sleep } = require('../core/util');
+const { state } = require('../core/state');
 const { sleepStop, throwIfStopped } = require('../core/errors');
 const { normalizeMaxAccounts, normalizePace, paceDelay } = require('../core/config');
 
@@ -97,7 +98,9 @@ async function runFacebookLoop(deviceId, opts, ctx) {
   const results = [];
 
   for (let i = 0; i < order.length; i++) {
-    if (stopped()) { stoppedFlag = true; break; }
+    // La pausa se aplica entre cuentas: termina la cuenta actual y espera.
+    while (state.paused && !state.stop) await sleep(400);
+    if (state.stop || stopped()) { stoppedFlag = true; break; }
     throwIfStopped();
 
     const name = order[i];

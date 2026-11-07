@@ -239,7 +239,7 @@ async function handler(req, res, panel) {
   if (req.method === 'POST' && p === '/api/pause') {
     if (!state.running) return json(res, 409, { ok: false, error: 'No hay tarea en curso' });
     state.paused = true;
-    log('warn', 'Pausa solicitada: se detendrá al terminar el equipo actual');
+    log('warn', 'Pausa solicitada: se aplicará al terminar la cuenta o equipo actual');
     broadcast({ type: 'paused', paused: true });
     return json(res, 200, { ok: true, paused: true });
   }
