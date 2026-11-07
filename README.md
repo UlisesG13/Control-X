@@ -45,6 +45,8 @@ aviso.
 - Captura, diagnóstico, historial e informe propios.
 - Enlaces `share/p`, `posts`, `story.php` y `permalink.php`; los cortos se
   resuelven a la URL canónica antes de abrir.
+- Soporta menú superior, gesto lateral o pestaña inferior `Menu`, interfaz en
+  inglés o español y pantalla horizontal.
 - Los equipos de Facebook se marcan con `"platform": "facebook"` en `devices.json`.
 
 ## Roles por PC (4 equipos)

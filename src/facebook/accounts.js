@@ -63,8 +63,13 @@ function menuButton(xml) {
   return ui.find(xml, n => /^(Menu|Menú)$/i.test(ui.desc(n)) && ui.clickable(n));
 }
 
+function bottomMenuButton(xml) {
+  return ui.find(xml, n => /^(Menu|Menú),\s*(tab|pestaña)\s*\d+\s*(of|de)\s*\d+$/i.test(ui.desc(n)) && ui.clickable(n)) ||
+    ui.find(xml, n => /^(Menu|Menú),\s*(tab|pestaña)/i.test(ui.label(n)) && ui.clickable(n));
+}
+
 async function tapMenuButton(deviceId, xml) {
-  const btn = menuButton(xml);
+  const btn = menuButton(xml) || bottomMenuButton(xml);
   if (!btn) return null;
   await ui.tapNode(deviceId, btn);
   await sleep(1200);

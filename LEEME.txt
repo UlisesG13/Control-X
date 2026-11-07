@@ -211,6 +211,8 @@ Panel Facebook (8788)
 - El puente resuelve enlaces cortos share/p a la URL canónica antes de abrir.
 - En español el botón Like no expone estado; la reacción se aplica y se
   reporta "sin verificación de estado". En inglés se verifica con "pressed".
+- Soporta las variantes de menú (hamburguesa, gesto lateral o pestaña
+  inferior "Menu"), la interfaz en inglés o español y la pantalla horizontal.
 
 Roles por PC (4 equipos)
 ------------------------

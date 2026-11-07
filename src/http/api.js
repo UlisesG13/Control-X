@@ -233,7 +233,8 @@ async function handler(req, res, panel) {
   if (req.method === 'POST' && p === '/api/stop') {
     state.stop = true;
     state.paused = false;
-    log('warn', 'Detención solicitada');
+    const from = req.headers.referer || req.headers.origin || 'sin referer';
+    log('warn', `Detención solicitada (${from})`);
     return json(res, 200, { ok: true });
   }
 

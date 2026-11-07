@@ -105,15 +105,34 @@ async function swipe(deviceId, x1, y1, x2, y2, ms = 350) {
 }
 
 async function screenSize(deviceId) {
+  let w = 1080;
+  let h = 2220;
   try {
     const out = await adbText(['-s', deviceId, 'shell', 'wm', 'size']);
     // Preferir "Override size" (resolución efectiva) sobre "Physical size".
     const override = /Override size:\s*(\d+)x(\d+)/i.exec(out);
     const physical = /Physical size:\s*(\d+)x(\d+)/i.exec(out);
     const m = override || physical || /(\d+)x(\d+)/.exec(out);
-    if (m) return { w: Number(m[1]), h: Number(m[2]) };
+    if (m) { w = Number(m[1]); h = Number(m[2]); }
   } catch (e) { /* por defecto */ }
-  return { w: 1080, h: 2220 };
+
+  // La app rota a horizontal en videos/fotos: usar la orientación actual.
+  let rotation = 0;
+  try {
+    const out = await adbText(['-s', deviceId, 'shell', 'dumpsys', 'input']);
+    const m = /SurfaceOrientation:\s*(\d)/.exec(out);
+    if (m) rotation = Number(m[1]);
+  } catch (e) { /* sin rotación */ }
+  if (!rotation) {
+    try {
+      const out = await adbText(['-s', deviceId, 'shell', 'dumpsys', 'window']);
+      const m = /mRotation=(\d)/.exec(out);
+      if (m) rotation = Number(m[1]);
+    } catch (e) { /* sin rotación */ }
+  }
+
+  if (rotation % 2 === 1) return { w: h, h: w, rotation };
+  return { w, h, rotation };
 }
 
 // ---------------------------------------------------------------- app
