@@ -1,153 +1,266 @@
 ﻿<!DOCTYPE html>
-<html lang="es">
+<html lang="es" data-theme="dark" data-density="comfortable">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark light">
 <title>Control X — Dar Like</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%23e11d48'/%3E%3Cpath fill='%23fff' d='M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231z'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<main class="app" id="app">
+<div class="app" id="app">
   <header class="topbar">
     <div class="brand" aria-hidden="true">
       <svg viewBox="0 0 24 24"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
     </div>
     <div class="titles">
-      <h1>Dar Like en X</h1>
-      <p class="sub">Pega el link de la publicación. Cada equipo da Like en sus navegadores configurados.</p>
+      <h1>Control X</h1>
+      <p class="sub">Like en X desde tus móviles, con Brave y Firefox.</p>
     </div>
-    <div class="chip" id="chip" title="Estado del puente">
-      <span class="dot" id="dot"></span>
-      <span id="chipText">Conectando…</span>
+    <div class="top-actions">
+      <div class="chip" id="chip" title="Estado del puente">
+        <span class="dot" id="dot"></span>
+        <span id="chipText">Conectando…</span>
+      </div>
+      <button class="icon-btn" id="btnTheme" type="button" title="Cambiar tema" aria-label="Cambiar tema">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3v2M12 19v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M3 12h2M19 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/><circle cx="12" cy="12" r="4"/></svg>
+      </button>
+      <button class="icon-btn" id="btnDensity" type="button" title="Densidad" aria-label="Densidad">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+      </button>
+      <button class="icon-btn" id="btnHelp" type="button" title="Atajos (?)" aria-label="Atajos de teclado">?</button>
     </div>
   </header>
 
-  <section class="panel" aria-labelledby="actionTitle">
-    <div class="field-head">
-      <label for="postUrl" id="actionTitle">Link de la publicación</label>
-      <span class="handle" id="handleChip" hidden></span>
-    </div>
-    <div class="field">
-      <svg class="field-ico" viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M10 13a5 5 0 0 0 7.07 0l1.42-1.42a5 5 0 0 0-7.07-7.07L10.7 5.2"/>
-        <path d="M14 11a5 5 0 0 0-7.07 0L5.5 12.42a5 5 0 0 0 7.07 7.07l1.01-1.01"/>
-      </svg>
-      <input id="postUrl" class="url" type="text" inputmode="url" spellcheck="false"
-             autocomplete="off" placeholder="https://x.com/usuario/status/1234567890"
-             aria-describedby="hint">
-      <span class="field-ok" id="urlOk" aria-hidden="true">✓</span>
-    </div>
-
-    <div class="field-head" style="margin-top:16px;margin-bottom:6px">
-      <label>Velocidad</label>
-      <span class="handle" id="speedName">Normal</span>
-    </div>
-    <div class="speeds" role="group" aria-label="Velocidad del lote">
-      <button type="button" class="speed-btn" data-speed="fast">Rápida</button>
-      <button type="button" class="speed-btn active" data-speed="normal">Normal</button>
-      <button type="button" class="speed-btn" data-speed="safe">Prudente</button>
-    </div>
-    <div class="speed-note" id="speedNote">Equilibrio entre rapidez y riesgo de baneo.</div>
-
-    <details id="queueBox" class="queue-box">
-      <summary>Cola de publicaciones <span class="qcount" id="queueCount">0</span></summary>
-      <textarea id="queueText" spellcheck="false" placeholder="Pega aquí más links, uno por línea"></textarea>
-      <div class="queue-note">Se ejecutarán en orden después del link principal, con la velocidad elegida.</div>
-    </details>
-
-    <button id="btnRun" class="primary" disabled>
-      <svg class="ico ico-heart" viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09A6.02 6.02 0 0 1 16.5 3C19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
-      </svg>
-      <svg class="ico ico-stop" viewBox="0 0 24 24" aria-hidden="true">
-        <rect x="6" y="6" width="12" height="12" rx="2"/>
-      </svg>
-      <span id="btnLabel">Dar Like</span>
-    </button>
-    <div class="hint" id="hint" role="status" aria-live="polite"></div>
-
-    <div class="progress" id="progress" hidden>
-      <div class="progress-top">
-        <span id="progressLabel">Equipos 0/0</span>
-        <span id="progressPct">0%</span>
+  <section class="runbar" id="runbar" hidden aria-live="polite">
+    <div class="runbar-top">
+      <div class="runbar-title">
+        <span class="runbar-dot" id="rbDot"></span>
+        <span id="runbarLabel">Listo</span>
       </div>
-      <div class="track" id="track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-        <div class="fill" id="progressFill"></div>
+      <div class="runbar-meta">
+        <span id="rbElapsed">00:00</span>
+        <span id="rbEta">~--</span>
+        <span id="rbRate">0.0 c/min</span>
+      </div>
+      <div class="runbar-actions">
+        <button class="mini" id="btnPause" type="button" hidden>Pausar</button>
+        <button class="mini danger" id="btnStopSmall" type="button" hidden>Detener</button>
       </div>
     </div>
-
-    <div class="timing" id="timing" hidden>
-      <span>⏱ <span id="elapsed">00:00</span></span>
-      <span id="eta">quedan ~--</span>
-      <span id="rate">0.0 cuentas/min</span>
+    <div class="runbar-progress"><div class="runbar-fill" id="rbFill"></div></div>
+    <div class="runbar-bottom">
+      <div class="runbar-counts">
+        <span class="pill ok"><b id="rbOk">0</b> OK</span>
+        <span class="pill skip"><b id="rbSkip">0</b> omitidas</span>
+        <span class="pill fail"><b id="rbFail">0</b> fallos</span>
+      </div>
+      <div class="runbar-pos" id="rbPos">0/0</div>
     </div>
   </section>
 
-  <section class="stats" aria-label="Resultado de cuentas">
-    <div class="stat ok">
-      <span class="stat-ico" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
-      </span>
-      <div><span class="num" id="statOK">0</span><span class="lbl">cuentas OK</span></div>
-    </div>
-    <div class="stat skip">
-      <span class="stat-ico" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="5" width="3.6" height="14" rx="1.2"/><rect x="13.4" y="5" width="3.6" height="14" rx="1.2"/></svg>
-      </span>
-      <div><span class="num" id="statSkip">0</span><span class="lbl">omitidas</span></div>
-    </div>
-    <div class="stat fail">
-      <span class="stat-ico" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
-      </span>
-      <div><span class="num" id="statFail">0</span><span class="lbl">fallos</span></div>
-    </div>
-  </section>
+  <div class="layout">
+    <aside class="col-left">
+      <section class="panel control" aria-labelledby="actionTitle">
+        <div class="field-head">
+          <label for="postUrl" id="actionTitle">Link de la publicación</label>
+          <span class="handle" id="handleChip" hidden></span>
+        </div>
+        <div class="field">
+          <svg class="field-ico" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M10 13a5 5 0 0 0 7.07 0l1.42-1.42a5 5 0 0 0-7.07-7.07L10.7 5.2"/>
+            <path d="M14 11a5 5 0 0 0-7.07 0L5.5 12.42a5 5 0 0 0 7.07 7.07l1.01-1.01"/>
+          </svg>
+          <input id="postUrl" class="url" type="text" inputmode="url" spellcheck="false"
+                 autocomplete="off" placeholder="https://x.com/usuario/status/1234567890"
+                 aria-describedby="hint">
+          <span class="field-ok" id="urlOk" aria-hidden="true">✓</span>
+        </div>
 
-  <section class="panel" id="bannedPanel" aria-labelledby="bannedTitle" hidden>
-    <div class="section-head">
-      <h2 id="bannedTitle">Cuentas baneadas / omitidas</h2>
-      <span class="count" id="bannedCount">0</span>
-    </div>
-    <div class="banned-list" id="bannedList"></div>
-  </section>
+        <div class="field-head spaced">
+          <label>Velocidad</label>
+          <span class="handle" id="speedName">Normal</span>
+        </div>
+        <div class="speeds" role="group" aria-label="Velocidad del lote">
+          <button type="button" class="speed-btn" data-speed="fast">Rápida</button>
+          <button type="button" class="speed-btn active" data-speed="normal">Normal</button>
+          <button type="button" class="speed-btn" data-speed="safe">Prudente</button>
+        </div>
+        <div class="speed-note" id="speedNote">Equilibrio entre rapidez y riesgo de baneo.</div>
 
-  <section class="panel" aria-labelledby="devTitle">
-    <div class="section-head">
-      <h2 id="devTitle">Equipos</h2>
-      <span class="count" id="devCount">0 configurados</span>
-    </div>
-    <div class="dev-tools">
-      <button id="selAll" class="mini" type="button">Todos</button>
-      <button id="selNone" class="mini" type="button">Ninguno</button>
-      <span class="tools-sep"></span>
-      <button class="mini btoggle active" data-browser="brave" type="button">Brave</button>
-      <button class="mini btoggle active" data-browser="firefox" type="button">Firefox</button>
-      <span class="tools-right">
-        <button id="btnRetry" class="mini retry" type="button" hidden>Reintentar fallos</button>
-        <button id="btnCsv" class="mini" type="button">CSV</button>
-      </span>
-    </div>
-    <div class="devices" id="devices" role="list" aria-label="Estado por equipo"></div>
-  </section>
+        <details id="queueBox" class="queue-box">
+          <summary>Cola de publicaciones <span class="qcount" id="queueCount">0</span></summary>
+          <textarea id="queueText" spellcheck="false" placeholder="Pega aquí más links, uno por línea"></textarea>
+          <div class="queue-chips" id="queueChips"></div>
+          <div class="queue-note">Se ejecutarán en orden después del link principal, con la velocidad elegida.</div>
+        </details>
 
-  <details id="logBox" class="logbox">
-    <summary>
-      <span>Registro de actividad</span>
-      <span class="log-count" id="logCount">0</span>
-    </summary>
-    <div class="log" id="log" role="log" aria-live="polite" aria-relevant="additions"></div>
-  </details>
-</main>
+        <button id="btnRun" class="primary" disabled>
+          <svg class="ico ico-heart" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09A6.02 6.02 0 0 1 16.5 3C19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+          </svg>
+          <svg class="ico ico-stop" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="6" y="6" width="12" height="12" rx="2"/>
+          </svg>
+          <span id="btnLabel">Dar Like</span>
+        </button>
+        <div class="hint" id="hint" role="status" aria-live="polite"></div>
+      </section>
+
+      <section class="panel results" aria-label="Resultados del lote">
+        <div class="section-head">
+          <h2>Resultados</h2>
+          <span class="count" id="resultsCount">0 cuentas</span>
+        </div>
+        <div class="stats">
+          <div class="stat ok">
+            <span class="stat-ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
+            </span>
+            <div><span class="num" id="statOK">0</span><span class="lbl">cuentas OK</span></div>
+          </div>
+          <div class="stat skip">
+            <span class="stat-ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="5" width="3.6" height="14" rx="1.2"/><rect x="13.4" y="5" width="3.6" height="14" rx="1.2"/></svg>
+            </span>
+            <div><span class="num" id="statSkip">0</span><span class="lbl">omitidas</span></div>
+          </div>
+          <div class="stat fail">
+            <span class="stat-ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+            </span>
+            <div><span class="num" id="statFail">0</span><span class="lbl">fallos</span></div>
+          </div>
+        </div>
+        <div class="charts">
+          <div class="donut-wrap">
+            <svg class="donut" id="donut" viewBox="0 0 42 42" aria-hidden="true"></svg>
+            <div class="donut-center"><b id="donutTotal">0</b><span>cuentas</span></div>
+          </div>
+          <div class="spark-wrap">
+            <svg class="spark" id="spark" viewBox="0 0 120 36" preserveAspectRatio="none" aria-hidden="true"></svg>
+            <div class="spark-foot"><span>ritmo</span><b id="sparkMax">0.0</b><span>c/min</span></div>
+          </div>
+        </div>
+        <div class="results-foot" id="resultsFoot">Sin datos todavía.</div>
+      </section>
+
+      <section class="panel history" aria-label="Historial de lotes">
+        <div class="section-head">
+          <h2>Historial</h2>
+          <div class="head-actions">
+            <span class="count" id="historyCount">0</span>
+            <button class="mini" id="btnHistoryClear" type="button">Limpiar</button>
+          </div>
+        </div>
+        <div class="history-list" id="historyList"></div>
+      </section>
+    </aside>
+
+    <main class="col-right">
+      <section class="panel devices-panel" aria-labelledby="devTitle">
+        <div class="section-head">
+          <h2 id="devTitle">Equipos</h2>
+          <span class="count" id="devCount">0 configurados</span>
+          <div class="view-toggle" role="group" aria-label="Vista de equipos">
+            <button class="mini view-btn active" data-view="list" type="button">Lista</button>
+            <button class="mini view-btn" data-view="wall" type="button">Muro</button>
+          </div>
+        </div>
+
+        <div class="dev-tools">
+          <div class="search-box">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg>
+            <input id="devSearch" type="search" placeholder="Buscar #, cuenta o estado…" autocomplete="off">
+          </div>
+          <select id="devStatusFilter" class="select" aria-label="Filtrar por estado">
+            <option value="all">Todos los estados</option>
+            <option value="run">Ejecutando</option>
+            <option value="ok">Listos</option>
+            <option value="skip">Con omitidas</option>
+            <option value="err">Con error</option>
+            <option value="stop">Detenidos</option>
+          </select>
+          <select id="devBrowserFilter" class="select" aria-label="Filtrar por navegador">
+            <option value="all">Brave + Firefox</option>
+            <option value="brave">Solo Brave</option>
+            <option value="firefox">Solo Firefox</option>
+          </select>
+          <select id="devSort" class="select" aria-label="Ordenar equipos">
+            <option value="no">Orden #</option>
+            <option value="state">Por estado</option>
+          </select>
+        </div>
+
+        <div class="dev-tools second">
+          <button id="selAll" class="mini" type="button">Todos</button>
+          <button id="selNone" class="mini" type="button">Ninguno</button>
+          <button id="selFail" class="mini" type="button">Fallos</button>
+          <button id="selSkip" class="mini" type="button">Omitidos</button>
+          <button id="selLastFail" class="mini" type="button" hidden>Último lote</button>
+          <span class="tools-sep"></span>
+          <button class="mini btoggle active" data-browser="brave" type="button">Brave</button>
+          <button class="mini btoggle active" data-browser="firefox" type="button">Firefox</button>
+          <span class="tools-right">
+            <button id="btnRetry" class="mini retry" type="button" hidden>Reintentar fallos</button>
+            <button id="btnReport" class="mini" type="button" hidden>Informe</button>
+            <button id="btnCsv" class="mini" type="button">CSV</button>
+          </span>
+        </div>
+
+        <div class="devices view-list" id="devices" role="list" aria-label="Estado por equipo"></div>
+        <div class="empty-state" id="devEmpty" hidden>
+          <b>Sin equipos que mostrar</b>
+          <span id="devEmptyText">Ajusta los filtros o revisa devices.json.</span>
+        </div>
+      </section>
+
+      <section class="panel" id="bannedPanel" aria-labelledby="bannedTitle" hidden>
+        <div class="section-head">
+          <h2 id="bannedTitle">Cuentas baneadas / omitidas</h2>
+          <span class="count" id="bannedCount">0</span>
+        </div>
+        <div class="banned-list" id="bannedList"></div>
+      </section>
+
+      <details id="logBox" class="panel logbox">
+        <summary>
+          <span>Registro de actividad</span>
+          <span class="log-count" id="logCount">0</span>
+        </summary>
+        <div class="log-tools">
+          <select id="logLevel" class="select" aria-label="Nivel del registro">
+            <option value="all">Todo</option>
+            <option value="info">Info</option>
+            <option value="ok">OK</option>
+            <option value="warn">Avisos</option>
+            <option value="err">Errores</option>
+          </select>
+          <input id="logSearch" type="search" placeholder="Filtrar registro…" autocomplete="off">
+          <label class="check"><input type="checkbox" id="logPause"> Pausar</label>
+          <button class="mini" id="btnLogCopy" type="button">Copiar</button>
+          <button class="mini" id="btnLogDownload" type="button">Descargar</button>
+        </div>
+        <div class="log" id="log" role="log" aria-live="polite" aria-relevant="additions"></div>
+      </details>
+    </main>
+  </div>
+</div>
+
+<div class="toasts" id="toasts" aria-live="polite" aria-atomic="false"></div>
+
+<div class="overlay" id="overlay" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <header class="modal-head">
+      <h2 id="modalTitle">Título</h2>
+      <button class="icon-btn" id="modalClose" type="button" aria-label="Cerrar">×</button>
+    </header>
+    <div class="modal-body" id="modalBody"></div>
+    <footer class="modal-foot" id="modalFoot" hidden></footer>
+  </div>
+</div>
 
 <script src="app.js"></script>
 </body>
 </html>
-
-
-
-
-
-
-
-

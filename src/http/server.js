@@ -27,33 +27,27 @@ async function main() {
   setDevicesConfig(loadDevicesConfig());
   console.log(` devices.json: ${Object.keys(getDevicesConfig().devices).length} dispositivo(s) configurado(s)`);
 
-  let port = 8787;
+  // Puerto fijo: el panel vive solo en http://127.0.0.1:8787/
+  const port = 8787;
   const server = http.createServer((req, res) => {
     handler(req, res).catch(e => {
       try { json(res, 500, { ok: false, error: e.message }); } catch (x) {}
     });
   });
 
-  await new Promise((resolve, reject) => {
-    let tries = 0;
-    const onError = e => {
-      if (e.code === 'EADDRINUSE' && tries < 20) {
-        tries++;
-        port++;
-        server.listen(port, '127.0.0.1');
-      } else {
-        server.removeListener('listening', onListening);
-        reject(e);
-      }
-    };
-    const onListening = () => {
-      server.removeListener('error', onError);
-      resolve();
-    };
-    server.on('error', onError);
-    server.once('listening', onListening);
-    server.listen(port, '127.0.0.1');
-  });
+  try {
+    await new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.once('listening', resolve);
+      server.listen(port, '127.0.0.1');
+    });
+  } catch (e) {
+    if (e.code === 'EADDRINUSE') {
+      console.error(`El puerto ${port} ya está ocupado. Cierra la otra instancia del puente y vuelve a intentar.`);
+      process.exit(1);
+    }
+    throw e;
+  }
 
   const url = `http://127.0.0.1:${port}/`;
   console.log('==============================================');

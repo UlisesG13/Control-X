@@ -5,5 +5,7 @@ agent.conf
 *.bak-*
 *.bak
 *.etapa*
+*.ui-*
+history.json
 Thumbs.db
 desktop.ini

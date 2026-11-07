@@ -178,8 +178,21 @@ Solución de problemas
                                    cambió el diseño. Abre el perfil a mano y
                                    comprueba que se ven publicaciones.
 
-Si el puerto 8787 está ocupado, el puente usa 8788, 8789... y abre el panel
-en el puerto correcto automáticamente.
+El puente escucha siempre en http://127.0.0.1:8787/ (solo loopback). Si el
+puerto está ocupado, se cierra con un aviso claro en vez de saltar a otro
+puerto: cierra la instancia anterior y vuelve a arrancar.
+
+Panel
+-----
+- Lista y muro de equipos, con búsqueda, filtros por estado/navegador y orden.
+- Captura de pantalla y diagnóstico por equipo (batería, pantalla, apps).
+- Pausa y reanudación del lote (termina el equipo actual antes de pausar).
+- Historial de lotes en history.json, con repetir y ver informe.
+- Informe final automático: cuentas, equipos, motivos y desglose por navegador.
+- Cola de publicaciones editable, selección de fallos/omitidos y reintento
+  por equipo o por cuenta.
+- Registro con filtros, copia y descarga; atajos de teclado y acciones rápidas.
+- Tema oscuro/claro/automático, densidad y vista lista/muro persistidas.
 
 
 Archivos
@@ -204,7 +217,7 @@ Arquitectura
 puente.js es la entrada fina: solo arranca el servidor.
 El núcleo está en src/core/:
   config.js, errors.js, logger.js, state.js, adb.js, wsapi.js,
-  suspension.js, appstate.js.
+  suspension.js, appstate.js, history.js.
 Brave está en src/brave/ (cdp.js, accounts.js, flow.js).
 Firefox está en src/firefox/ (ui.js, accounts.js, like.js, flow.js).
 El lote está en src/batch/ (device.js, runner.js).

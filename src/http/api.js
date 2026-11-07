@@ -11,7 +11,8 @@ const {
 const { state } = require('../core/state');
 const { logs, sseClients, log, broadcast } = require('../core/logger');
 const { getAdbPath, getWsapi } = require('../core/appstate');
-const { adb } = require('../core/adb');
+const { adb, adbText } = require('../core/adb');
+const history = require('../core/history');
 const { runBatch } = require('../batch/runner');
 function json(res, code, obj) {
   const body = JSON.stringify(obj);
@@ -30,6 +31,34 @@ function readBody(req) {
     req.on('end', () => { try { resolve(data ? JSON.parse(data) : {}); } catch (e) { reject(e); } });
     req.on('error', reject);
   });
+}
+
+// Diagnóstico ligero de un móvil: estado, batería, pantalla y navegadores.
+async function deviceDiag(id) {
+  const out = { deviceId: id };
+  out.adb = await adbText(['-s', id, 'get-state']).catch(() => 'desconocido');
+  out.model = await adbText(['-s', id, 'shell', 'getprop', 'ro.product.model']).catch(() => '');
+  out.android = await adbText(['-s', id, 'shell', 'getprop', 'ro.build.version.release']).catch(() => '');
+
+  const bat = await adbText(['-s', id, 'shell', 'dumpsys', 'battery']).catch(() => '');
+  const level = /level:\s*(\d+)/.exec(bat);
+  const status = /status:\s*(\d+)/.exec(bat);
+  const temp = /temperature:\s*(\d+)/.exec(bat);
+  out.battery = {
+    level: level ? Number(level[1]) : null,
+    charging: status ? Number(status[1]) === 2 : null,
+    temperature: temp ? Number(temp[1]) / 10 : null
+  };
+
+  const power = await adbText(['-s', id, 'shell', 'dumpsys', 'power']).catch(() => '');
+  const wake = /mWakefulness=(\w+)/.exec(power);
+  out.screen = wake ? (wake[1].toLowerCase() === 'awake' ? 'encendida' : 'apagada') : 'NO CONFIRMADO';
+
+  const pkgs = await adbText(['-s', id, 'shell', 'pm', 'list', 'packages']).catch(() => '');
+  out.brave = /package:com\.brave\.browser/.test(pkgs);
+  out.firefox = /package:org\.mozilla\.firefox/.test(pkgs);
+  out.checkedAt = new Date().toISOString();
+  return out;
 }
 
 async function handler(req, res) {
@@ -51,7 +80,8 @@ async function handler(req, res) {
       ok: true,
       adb: getAdbPath(),
       wsapi: !!(getWsapi() && getWsapi().ws && getWsapi().ws.readyState === 1),
-      running: state.running
+      running: state.running,
+      paused: state.paused
     });
   }
 
@@ -74,6 +104,7 @@ async function handler(req, res) {
   if (req.method === 'GET' && p === '/api/status') {
     return json(res, 200, {
       running: state.running,
+      paused: state.paused,
       total: state.total, done: state.done, ok: state.ok, fail: state.fail,
       skipped: state.skipped,
       accountsOk: state.accountsOk, accountsFail: state.accountsFail,
@@ -133,6 +164,11 @@ async function handler(req, res) {
         deviceConfigs,
         onlyAccounts,
         onlyAccountsByDevice,
+        speedName: String(body.speedName || '').slice(0, 20),
+        browsers: Array.isArray(body.browsers)
+          ? body.browsers.map(b => String(b).toLowerCase())
+            .filter(b => b === 'brave' || b === 'firefox')
+          : null,
         pace: normalizePace(body.pace)
       };
       if (action === 'profileloop') {
@@ -170,8 +206,44 @@ async function handler(req, res) {
 
   if (req.method === 'POST' && p === '/api/stop') {
     state.stop = true;
+    state.paused = false;
     log('warn', 'Detención solicitada');
     return json(res, 200, { ok: true });
+  }
+
+  if (req.method === 'POST' && p === '/api/pause') {
+    if (!state.running) return json(res, 409, { ok: false, error: 'No hay tarea en curso' });
+    state.paused = true;
+    log('warn', 'Pausa solicitada: se detendrá al terminar el equipo actual');
+    broadcast({ type: 'paused', paused: true });
+    return json(res, 200, { ok: true, paused: true });
+  }
+
+  if (req.method === 'POST' && p === '/api/resume') {
+    state.paused = false;
+    log('info', 'Lote reanudado');
+    broadcast({ type: 'paused', paused: false });
+    return json(res, 200, { ok: true, paused: false });
+  }
+
+  if (req.method === 'GET' && p === '/api/history') {
+    return json(res, 200, { ok: true, entries: history.list() });
+  }
+
+  if (req.method === 'DELETE' && p === '/api/history') {
+    history.clear();
+    log('info', 'Historial borrado');
+    return json(res, 200, { ok: true });
+  }
+
+  if (req.method === 'GET' && p.startsWith('/api/device/') && p.endsWith('/diag')) {
+    const id = decodeURIComponent(p.slice('/api/device/'.length, -'/diag'.length));
+    if (!id) return json(res, 400, { ok: false, error: 'Falta deviceId' });
+    try {
+      return json(res, 200, { ok: true, ...(await deviceDiag(id)) });
+    } catch (e) {
+      return json(res, 500, { ok: false, error: e.message });
+    }
   }
 
   if (req.method === 'GET' && p === '/api/shot') {

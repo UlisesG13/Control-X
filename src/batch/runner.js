@@ -5,6 +5,8 @@
 const { state, acquireSlot } = require('../core/state');
 const { log, broadcast } = require('../core/logger');
 const { sleepStop } = require('../core/errors');
+const { sleep } = require('../core/util');
+const { add: addHistory } = require('../core/history');
 const {
   MAX_SLOTS, normalizeOnlyAccounts, normalizePace, paceDelay,
   resolveDeviceCfg, normalizeDeviceCfg, loadDevicesConfig
@@ -32,6 +34,7 @@ async function runBatch(action, deviceIds, concurrency, opts) {
   }
 
   state.running = true;
+  state.paused = false;
   state.stop = false;
   state.total = devices.length;
   state.done = 0;
@@ -47,9 +50,18 @@ async function runBatch(action, deviceIds, concurrency, opts) {
   log('info', `Ritmo: pausas ${pace.accountMin}-${pace.accountMax} ms entre cuentas, ${pace.browserMin}-${pace.browserMax} ms entre navegadores`);
 
   const queue = devices.slice();
+  const startedAt = Date.now();
+
+  // Espera mientras el lote esté en pausa (se comprueba entre equipos y
+  // entre navegadores; nunca corta una cuenta a medias).
+  const waitWhilePaused = async () => {
+    while (state.paused && !state.stop) await sleep(400);
+  };
 
   const worker = async () => {
     while (queue.length && !state.stop) {
+      await waitWhilePaused();
+      if (state.stop) break;
       const dev = queue.shift();
       let devOpts;
       try {
@@ -76,6 +88,8 @@ async function runBatch(action, deviceIds, concurrency, opts) {
 
       const parts = [];
       for (const browser of browsers) {
+        if (state.stop) break;
+        await waitWhilePaused();
         if (state.stop) break;
         let slot = null;
         try {
@@ -130,6 +144,28 @@ async function runBatch(action, deviceIds, concurrency, opts) {
     (stopped ? 'Detenido' : 'Terminado') +
     `: ${state.ok} dispositivos OK, ${state.skipped} cuentas omitidas, ` +
     `${state.fail} fallos de ${state.total}`);
+
+  state.paused = false;
+  try {
+    addHistory({
+      at: new Date().toISOString(),
+      action,
+      postUrl: (opts && opts.postUrl) || '',
+      profile: (opts && opts.profile) || '',
+      speed: (opts && opts.speedName) || '',
+      browsers: (opts && Array.isArray(opts.browsers)) ? opts.browsers.slice() : null,
+      devices: devices.map(d => ({ id: d.deviceId, no: d.no })),
+      total: state.total,
+      done: state.done,
+      ok: state.ok,
+      skipped: state.skipped,
+      fail: state.fail,
+      accountsOk: state.accountsOk,
+      accountsFail: state.accountsFail,
+      stopped,
+      durationMs: Date.now() - startedAt
+    });
+  } catch (e) { /* el historial no debe romper el lote */ }
 }
 
 // ---------------------------------------------------------------- servidor

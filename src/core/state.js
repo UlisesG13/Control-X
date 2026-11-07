@@ -6,6 +6,7 @@ const { MAX_SLOTS } = require('./config');
 
 const state = {
   running: false,
+  paused: false,
   stop: false,
   total: 0,
   done: 0,
