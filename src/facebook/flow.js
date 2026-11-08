@@ -67,12 +67,20 @@ async function runFacebookLoop(deviceId, opts, ctx) {
   setState('run', 'Leyendo cuentas de Facebook.');
   await ui.resetToFeed(deviceId);
 
-  let listed;
-  try {
-    listed = await accounts.listAccounts(deviceId);
-  } catch (e) {
-    throw new Error('No se pudieron leer las cuentas: ' + e.message);
+  let listed = null;
+  let lastErr = null;
+  for (let attempt = 0; attempt < 2 && !listed; attempt++) {
+    try {
+      listed = await accounts.listAccounts(deviceId);
+    } catch (e) {
+      lastErr = e;
+      if (attempt === 0) {
+        await ui.resetToFeed(deviceId);
+        await sleep(4500);
+      }
+    }
   }
+  if (!listed) throw new Error('No se pudieron leer las cuentas: ' + (lastErr ? lastErr.message : 'error'));
 
   const allNames = listed.accounts || [];
   if (!allNames.length) throw new Error('No hay cuentas de Facebook en el selector');
@@ -252,4 +260,5 @@ async function runFacebookLoop(deviceId, opts, ctx) {
 }
 
 module.exports = { runFacebookLoop };
+
 

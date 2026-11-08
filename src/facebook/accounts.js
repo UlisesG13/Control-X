@@ -88,6 +88,19 @@ async function openMenu(deviceId) {
   let after = await tapMenuButton(deviceId, xml);
   if (after && menuOpened(after)) return after;
 
+  // Si quedó en un perfil/página, volver al feed con la pestaña Inicio.
+  const home = ui.find(xml, n =>
+    /^(Home|Inicio),\s*(tab|pestaña)\s*1\s*(of|de)\s*\d+$/i.test(ui.label(n)) ||
+    /^(Home|Inicio)$/i.test(ui.desc(n)));
+  if (home) {
+    await ui.tapNode(deviceId, home);
+    await sleep(1500);
+    xml = await ui.dump(deviceId, 'home-feed');
+    if (menuOpened(xml)) return xml;
+    after = await tapMenuButton(deviceId, xml);
+    if (after && menuOpened(after)) return after;
+  }
+
   const size = await ui.screenSize(deviceId);
 
   // El feed puede ocultar la barra superior: revelarla con un gesto lateral.
@@ -327,6 +340,7 @@ module.exports = {
   pickFromChooser,
   ensureForeground
 };
+
 
 
 
