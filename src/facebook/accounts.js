@@ -1,4 +1,4 @@
-'use strict';
+﻿'use strict';
 
 // Facebook: leer cuentas del selector de perfiles y cambiar de cuenta.
 // Soporta la interfaz en inglés y en español.
@@ -19,7 +19,10 @@ const SKIP_LABELS = new Set([
   'iniciar sesión en otra cuenta', 'meta ai', 'guardado', 'recuerdos',
   'marketplace', 'parejas', 'ver más', 'ayuda y soporte técnico',
   'configuración y privacidad', 'mejoras', 'cierra el menú.',
-  'buscar', 'mensajería', 'menú', 'logotipo de facebook', 'tus accesos directos'
+  'buscar', 'mensajería', 'menú', 'logotipo de facebook', 'tus accesos directos',
+  'cerrar', 'close', 'añadir cuenta', 'agregar cuenta', 'panel profesional',
+  'grupos', 'inicio', 'configuración', 'configuracion', 'guardado', 'recuerdos',
+  'página', 'pagina', 'páginas', 'paginas', 'perfil', 'profile'
 ]);
 
 function plain(s) {
@@ -41,6 +44,7 @@ function stripNotifications(s) {
     .replace(/,\s*\d+\+?\s+notificaciones?.*$/i, '')
     .replace(/^\d+\+?\s+notificaciones?.*$/i, '')
     .replace(/\s+\d+\+?\s+notificaciones?.*$/i, '')
+    .replace(/,\s*(cambiar a tu perfil|consulta tu perfil|ver tu perfil|see your profile).*$/i, '')
     .trim();
 }
 
@@ -49,14 +53,15 @@ function looksLikeName(s) {
   if (!t || t.length < 3 || t.length > 48) return false;
   if (SKIP_NORM.has(plain(t))) return false;
   if (/notification|notificaci|profile picture|foto del perfil|see all|ver todo|settings|configuraci|privacy|privacidad|shortcut|acceso|button|botón|header|encabezado/i.test(t)) return false;
-  if (!/^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ][A-Za-zÁÉÍÓÚÜÑáéíóúüñ.' -]*$/.test(t)) return false;
-  return t.split(/\s+/).length >= 2;
+  if (!/^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ][A-Za-z0-9ÁÉÍÓÚÜÑáéíóúüñ.' -]*$/.test(t)) return false;
+  return t.split(/\s+/).length >= 1;
 }
 
 function menuOpened(xml) {
   return !!ui.find(xml, n =>
     /close menu\.?|cierra el menú\.?/i.test(ui.label(n)) ||
-    /,\s*(see your profile|ver tu perfil)$/i.test(ui.desc(n)));
+    /abrir opción para cambiar de perfil|open profile switcher/i.test(ui.label(n)) ||
+    /,\s*(see your profile|ver tu perfil|consulta tu perfil)$/i.test(ui.desc(n)));
 }
 
 function menuButton(xml) {
@@ -123,7 +128,7 @@ async function closeMenu(deviceId) {
 }
 
 function isSwitcher(xml) {
-  return !!ui.find(xml, n => /^(Cancelar|Cancel|Dismiss)$/i.test(ui.label(n))) ||
+  return !!ui.find(xml, n => /^(Cancelar|Cancel|Dismiss|Cerrar|Close)$/i.test(ui.label(n))) ||
     !!ui.find(xml, n => /crear página de facebook|create facebook page|ir a configuración de la cuenta de meta|go to meta account settings/i.test(ui.label(n))) ||
     !!ui.find(xml, n => /^other accounts|^otras cuentas/i.test(ui.label(n)));
 }
@@ -133,7 +138,7 @@ async function openAccountsScreen(deviceId, menuXml) {
   const size = await ui.screenSize(deviceId);
 
   const switcher = ui.find(xml, n =>
-    /open profile switcher|abrir selector de perfiles|cambiar de perfil/i.test(ui.desc(n)) && ui.clickable(n));
+    /open profile switcher|abrir selector de perfiles|cambiar de perfil|abrir opción para cambiar de perfil|opción para cambiar de perfil/i.test(ui.desc(n)) && ui.clickable(n));
 
   let sw;
   if (switcher) {
@@ -185,7 +190,7 @@ function parseAccounts(xml, current) {
 
 async function closeAccounts(deviceId, current) {
   const xml = await ui.dump(deviceId, 'accounts-close');
-  const cancel = ui.find(xml, n => /^(Cancelar|Cancel|Dismiss)$/i.test(ui.label(n)));
+  const cancel = ui.find(xml, n => /^(Cancelar|Cancel|Dismiss|Cerrar|Close)$/i.test(ui.label(n)));
   if (cancel) {
     await ui.tapNode(deviceId, cancel);
     await sleep(800);
@@ -226,8 +231,8 @@ async function findVisibleAccount(deviceId, name) {
 async function listAccounts(deviceId) {
   const menuXml = await openMenu(deviceId);
   let current = '';
-  const node = ui.find(menuXml, n => /,\s*(see your profile|ver tu perfil)$/i.test(ui.desc(n)));
-  if (node) current = ui.desc(node).replace(/,\s*(see your profile|ver tu perfil)$/i, '').trim();
+  const node = ui.find(menuXml, n => /,\s*(see your profile|ver tu perfil|consulta tu perfil)$/i.test(ui.desc(n)));
+  if (node) current = ui.desc(node).replace(/,\s*(see your profile|ver tu perfil|consulta tu perfil)$/i, '').trim();
 
   const { xml, opened } = await openAccountsScreen(deviceId, menuXml);
   if (!opened) {
@@ -322,3 +327,7 @@ module.exports = {
   pickFromChooser,
   ensureForeground
 };
+
+
+
+

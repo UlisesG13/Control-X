@@ -172,7 +172,9 @@ async function runBatch(action, deviceIds, concurrency, opts) {
       at: new Date().toISOString(),
       action,
       platform: (action === 'fbloop' || (opts && opts.platform === 'facebook')) ? 'facebook' : 'x',
-      reaction: (opts && opts.reaction) || '',
+      reaction: (opts && Array.isArray(opts.reactions) && opts.reactions.length)
+        ? opts.reactions.join('+')
+        : ((opts && opts.reaction) || ''),
       postUrl: (opts && opts.postUrl) || '',
       profile: (opts && opts.profile) || '',
       speed: (opts && opts.speedName) || '',
@@ -196,3 +198,4 @@ async function runBatch(action, deviceIds, concurrency, opts) {
 // ---------------------------------------------------------------- servidor
 
 module.exports = { runBatch };
+

@@ -175,6 +175,31 @@ function displaySize(xml) {
   return { w: Number(root[1]), h: Number(root[2]), rotation: rot ? Number(rot[1]) : 0 };
 }
 
+function visibleButton(node, xml) {
+  const dim = displaySize(xml);
+  const c = ui.center(node);
+  if (!dim || !c) return false;
+  return c.x >= 0 && c.x <= dim.w && c.y >= 0 && c.y <= dim.h;
+}
+
+function pickTarget(xml, expectedAuthor, expectedText) {
+  const t = targetInfo(xml, expectedAuthor, expectedText);
+  if (t.button && visibleButton(t.button, xml)) return t;
+
+  if (expectedAuthor) {
+    const byAuthor = targetInfo(xml, expectedAuthor, '');
+    if (byAuthor.button && visibleButton(byAuthor.button, xml)) return byAuthor;
+  }
+
+  if (!expectedText && !expectedAuthor) {
+    const first = firstActionButton(xml);
+    if (first.button && visibleButton(first.button, xml)) {
+      return { button: first.button, author: '', unlabeled: first.unlabeled };
+    }
+  }
+  return { button: null, author: '' };
+}
+
 async function dismissOverlays(deviceId) {
   const xml = await ui.dump(deviceId, 'pre-post');
   const overlay = ui.find(xml, n => /^(Dismiss|Cancel|Cancelar)$/i.test(ui.label(n))) ||
@@ -192,10 +217,8 @@ async function openPost(deviceId, url, expectedAuthor, expectedText) {
   await ui.closeImmersive(deviceId);
 
   let xml = await ui.dump(deviceId, 'post');
-  let target = targetInfo(xml, expectedAuthor, expectedText);
+  let target = pickTarget(xml, expectedAuthor, expectedText);
   if (target.button) return { xml, target };
-  let first = firstActionButton(xml);
-  if (first.button) return { xml, target: { button: first.button, author: expectedAuthor, unlabeled: first.unlabeled } };
 
   await ui.forceStop(deviceId);
   await sleep(800);
@@ -203,23 +226,19 @@ async function openPost(deviceId, url, expectedAuthor, expectedText) {
   await sleep(10000);
   await ui.closeImmersive(deviceId);
   xml = await ui.dump(deviceId, 'post2');
-  target = targetInfo(xml, expectedAuthor, expectedText);
+  target = pickTarget(xml, expectedAuthor, expectedText);
   if (target.button) return { xml, target };
-  first = firstActionButton(xml);
-  if (first.button) return { xml, target: { button: first.button, author: expectedAuthor, unlabeled: first.unlabeled } };
 
   // Desplazar usando el tamaño real del dump (puede estar en horizontal).
   const dim = displaySize(xml) || await ui.screenSize(deviceId);
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 6; i++) {
     await ui.swipe(deviceId, dim.w / 2, dim.h * 0.80, dim.w / 2, dim.h * 0.35, 350);
     await sleep(900);
     xml = await ui.dump(deviceId, 'post-scroll');
-    target = targetInfo(xml, expectedAuthor, expectedText);
+    target = pickTarget(xml, expectedAuthor, expectedText);
     if (target.button) return { xml, target };
-    first = firstActionButton(xml);
-    if (first.button) return { xml, target: { button: first.button, author: expectedAuthor, unlabeled: first.unlabeled } };
   }
-  return { xml, target };
+  return { xml, target: { button: null, author: '' } };
 }
 
 async function applyReaction(deviceId, postUrl, reactionName, expectedAuthor, expectedText) {

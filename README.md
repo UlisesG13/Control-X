@@ -39,6 +39,7 @@ aviso.
 ## Panel de Facebook (8788)
 
 - Reacciones seleccionables: Like, Love, Care, Haha, Wow, Sad, Angry (una por corrida).
+  La API acepta `reactions` para alternar Like/Love por cuenta; “me encorazona” es Love.
 - Cuentas leídas del selector de perfiles del móvil en cada corrida.
 - Si una sesión está caducada o pide checkpoint, se omite y se vuelve a la
   cuenta inicial; dos bloqueos seguidos detienen el equipo.

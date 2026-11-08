@@ -200,7 +200,8 @@ Panel
 Panel Facebook (8788)
 ---------------------
 - Reacciones seleccionables: Like, Love, Care, Haha, Wow, Sad, Angry.
-  Se elige una por corrida.
+  Se elige una por corrida; la API acepta una lista `reactions` para
+  alternar Like/Love por cuenta. “Me encorazona” es Love (el corazón).
 - Las cuentas se leen del selector de perfiles del móvil en cada corrida.
   No hay listas fijas: si una cuenta se agrega, desaparece o es baneada,
   la siguiente corrida lo refleja.

@@ -1,4 +1,4 @@
-'use strict';
+﻿'use strict';
 
 // Facebook: recorrido de cuentas con una sola reacción por corrida.
 
@@ -27,7 +27,9 @@ function hardBlock(kind) {
 async function runFacebookLoop(deviceId, opts, ctx) {
   const o = opts || {};
   const postUrl = String(o.postUrl || '').trim();
-  const reaction = post.normalizeReaction(o.reaction);
+  const reactionList = (Array.isArray(o.reactions) && o.reactions.length)
+    ? o.reactions.map(r => post.normalizeReaction(r))
+    : [post.normalizeReaction(o.reaction)];
   const maxAccounts = normalizeMaxAccounts(o.maxAccounts);
   const only = (Array.isArray(o.onlyAccounts) ? o.onlyAccounts : [])
     .map(x => String(x || '').trim()).filter(Boolean);
@@ -93,7 +95,7 @@ async function runFacebookLoop(deviceId, opts, ctx) {
   if (maxAccounts > 0) order = order.slice(0, maxAccounts);
 
   log('info', `Cuenta inicial ${initialAccount}. Orden: ${order.join(', ')}`);
-  log('info', `Reacción: ${reaction}`);
+  log('info', `Reacciones: ${reactionList.join(', ')}`);
 
   let ok = 0;
   let already = 0;
@@ -110,6 +112,7 @@ async function runFacebookLoop(deviceId, opts, ctx) {
     throwIfStopped();
 
     const name = order[i];
+    const reaction = reactionList[i % reactionList.length];
     const where = `Cuenta ${i + 1}/${order.length} ${name}`;
     setState('run', `${where}: cambiando de cuenta.`);
 
@@ -171,15 +174,15 @@ async function runFacebookLoop(deviceId, opts, ctx) {
 
     if (res.status === 'ok') {
       ok++;
-      results.push({ name, status: 'ok', detail: res.detail, author: res.author });
+      results.push({ name, status: 'ok', detail: res.detail, author: res.author, reaction });
       log('ok', `${where}: ${res.detail}`);
     } else if (res.status === 'already') {
       already++;
-      results.push({ name, status: 'already', detail: res.detail, author: res.author });
+      results.push({ name, status: 'already', detail: res.detail, author: res.author, reaction });
       log('ok', `${where}: ya tenía ${reaction}`);
     } else if (res.status === 'skip') {
       skipped++;
-      results.push({ name, status: 'skip', detail: res.detail, block: res.block || 'block' });
+      results.push({ name, status: 'skip', detail: res.detail, block: res.block || 'block', reaction });
       log('warn', `${where}: ${res.detail}`);
       if (res.block && hardBlock(res.block)) {
         consecutiveBlocks++;
@@ -193,7 +196,7 @@ async function runFacebookLoop(deviceId, opts, ctx) {
       }
     } else {
       fail++;
-      results.push({ name, status: 'fail', detail: res.detail, author: res.author });
+      results.push({ name, status: 'fail', detail: res.detail, author: res.author, reaction });
       log('err', `${where}: ${res.detail}`);
       consecutiveBlocks = 0;
     }
@@ -239,7 +242,7 @@ async function runFacebookLoop(deviceId, opts, ctx) {
     fail,
     skipped,
     summary,
-    reaction,
+    reactions: reactionList,
     accounts: results
   };
   } finally {
@@ -249,3 +252,4 @@ async function runFacebookLoop(deviceId, opts, ctx) {
 }
 
 module.exports = { runFacebookLoop };
+

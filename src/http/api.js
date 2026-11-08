@@ -151,6 +151,9 @@ async function handler(req, res, panel) {
       if (isFb && !['like', 'love', 'care', 'haha', 'wow', 'sad', 'angry'].includes(reaction)) {
         return json(res, 400, { ok: false, error: 'Reacción no válida' });
       }
+      const reactions = isFb && Array.isArray(body.reactions)
+        ? body.reactions.map(r => String(r).toLowerCase()).filter(r => ['like', 'love', 'care', 'haha', 'wow', 'sad', 'angry'].includes(r))
+        : [];
 
       const deviceConfigs = body.deviceConfigs && typeof body.deviceConfigs === 'object' &&
         !Array.isArray(body.deviceConfigs) ? body.deviceConfigs : {};
@@ -171,6 +174,7 @@ async function handler(req, res, panel) {
       const opts = {
         platform: isFb ? 'facebook' : 'x',
         reaction: isFb ? reaction : '',
+        reactions: reactions.length ? reactions : [],
         profile: String(body.profile || '').trim().replace(/^@/, ''),
         returnToStart: body.returnToStart !== false,
         maxAccounts: normalizeMaxAccounts(body.maxAccounts),
@@ -316,3 +320,4 @@ async function handler(req, res, panel) {
 }
 
 module.exports = { json, readBody, handler };
+
