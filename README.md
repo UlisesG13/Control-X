@@ -61,6 +61,13 @@ Cada PC abre únicamente su puerto, así que los procesos no chocan. El panel
 de X oculta los equipos `platform: facebook`; el panel de Facebook oculta el
 enlace a X cuando corre en rol `facebook`.
 
+## Reparto de equipos
+
+- **1–20**: `platform: "x"` → panel de X (8787).
+- **21–40**: `platform: "facebook"` → panel de Facebook (8788). El #32 no existe en CXT.
+- El **#9** quedó como equipo X; sus cuentas de Facebook de prueba siguen en
+  el móvil, pero ya no aparece en el panel de Facebook.
+
 ## Estructura
 
 - `puente.js`: entrada fina; arranca el servidor dual.
