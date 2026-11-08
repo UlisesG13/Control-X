@@ -69,6 +69,15 @@ enlace a X cuando corre en rol `facebook`.
 - El **#9** quedó como equipo X; sus cuentas de Facebook de prueba siguen en
   el móvil, pero ya no aparece en el panel de Facebook.
 
+## Orientación
+
+- Los equipos 1–20 (X) y 21–40 (Facebook) trabajan en vertical: auto-rotación
+  desactivada y 0°.
+- El puente fuerza vertical al iniciar cada equipo y cada segundo durante una
+  acción de X; en las PC de X revisa los equipos cada 3 s.
+- Android 9 no permite bloquear una app que fuerce horizontal; el vigilante
+  la devuelve a vertical en 3 s o menos.
+
 ## Estructura
 
 - `puente.js`: entrada fina; arranca el servidor dual.

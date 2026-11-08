@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const { exec } = require('child_process');
 const { WSAPI_URL, loadDevicesConfig, PANEL_X_PORT, PANEL_FB_PORT } = require('../core/config');
 const { findAdb } = require('../core/adb');
+const { forcePortrait } = require('../core/orientation');
 const { Wsapi } = require('../core/wsapi');
 const {
   setAdbPath, setWsapi, setDevicesConfig, getAdbPath, getDevicesConfig
@@ -74,6 +75,36 @@ async function main() {
   console.log('==============================================');
   console.log('Deja esta ventana abierta mientras uses el panel.');
 
+  // En las PC de X, mantener los equipos en vertical aunque una app
+  // reactive la auto-rotación.
+  if (role !== 'facebook') {
+    let enforcing = false;
+    const enforcePortrait = async () => {
+      if (enforcing) return;
+      enforcing = true;
+      try {
+        const ws = getWsapi();
+        if (!ws) return;
+        const list = await ws.devices();
+        const conf = getDevicesConfig();
+        const xdevs = list.filter(d => {
+          const cfg = conf.devices[String(d.no)] || conf.devices[d.deviceId];
+          return cfg && cfg.platform !== 'facebook';
+        });
+        for (let i = 0; i < xdevs.length; i += 5) {
+          await Promise.all(xdevs.slice(i, i + 5).map(d => forcePortrait(d.deviceId).catch(() => {})));
+        }
+      } catch (e) {
+        /* CXT no disponible */
+      } finally {
+        enforcing = false;
+      }
+    };
+    setTimeout(enforcePortrait, 3000);
+    setInterval(enforcePortrait, 3000);
+    console.log(' Bloqueo vertical: equipos X revisados cada 3 s');
+  }
+
   if (!noOpen) {
     servers.forEach((s, i) => {
       setTimeout(() => { try { exec(`start "" "http://127.0.0.1:${s.port}/"`); } catch (e) {} }, i * 700);
@@ -90,3 +121,5 @@ async function main() {
 }
 
 module.exports = { main };
+
+

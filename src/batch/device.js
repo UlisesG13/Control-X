@@ -7,6 +7,7 @@ const { state, releaseSlot } = require('../core/state');
 const { broadcast, log } = require('../core/logger');
 const { sleep } = require('../core/util');
 const { sleepStop, throwIfStopped } = require('../core/errors');
+const { forcePortrait } = require('../core/orientation');
 const { PORT_BASE, X_URL, normalizePace } = require('../core/config');
 const {
   Cdp, ensureXPage, countPages, closeExtraTabsBrave, bringBraveFront
@@ -68,6 +69,7 @@ async function doDevice(dev, action, slot, opts) {
   const tag = '#' + no;
   let cdp = null;
   let forwardDone = false;
+  let portraitGuard = null;
 
   const setState = (st, msg) => {
     state.current.set(id, { state: st, msg });
@@ -86,6 +88,9 @@ async function doDevice(dev, action, slot, opts) {
     setState('run', 'Comprobando dispositivo…');
     const st = await adbText(['-s', id, 'get-state']);
     if (!/device/.test(st)) throw new Error('Dispositivo no disponible (' + st + ')');
+    // Todos los equipos trabajan en vertical, también durante X.
+    try { await forcePortrait(id); } catch (e) { /* seguir */ }
+    portraitGuard = setInterval(() => { forcePortrait(id).catch(() => {}); }, 1000);
 
     // Arranque escalonado según la velocidad elegida.
     const pace = normalizePace(opts && opts.pace);
@@ -283,6 +288,8 @@ async function doDevice(dev, action, slot, opts) {
     log('err', `${tag} ${e.message}`, { deviceId: id, no });
     return { ok: false, fail: 1, skipped: 0, okCount: 0, error: e.message, summary: e.message };
   } finally {
+    if (portraitGuard) clearInterval(portraitGuard);
+    try { await forcePortrait(id); } catch (e) {}
     if (cdp) cdp.close();
     if (forwardDone) await removeForward(id, port);
     releaseSlot(id);
@@ -314,3 +321,5 @@ function combineDeviceResults(parts, expected) {
 }
 
 module.exports = { doDevice, combineDeviceResults };
+
+
