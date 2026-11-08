@@ -56,6 +56,12 @@ async function runFacebookLoop(deviceId, opts, ctx) {
   }
 
   await ui.wake(deviceId);
+  const rot = await ui.lockPortrait(deviceId);
+  if (rot % 2 === 1) log('warn', 'La app sigue en horizontal; se intentará igual');
+
+  // Guardián: la app puede reactivar la auto-rotación; se refuerza vertical.
+  const portraitGuard = setInterval(() => { ui.forcePortrait(deviceId).catch(() => {}); }, 4000);
+  try {
   setState('run', 'Leyendo cuentas de Facebook.');
   await ui.resetToFeed(deviceId);
 
@@ -236,6 +242,10 @@ async function runFacebookLoop(deviceId, opts, ctx) {
     reaction,
     accounts: results
   };
+  } finally {
+    clearInterval(portraitGuard);
+    await ui.forcePortrait(deviceId);
+  }
 }
 
 module.exports = { runFacebookLoop };

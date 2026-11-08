@@ -47,6 +47,8 @@ aviso.
   resuelven a la URL canónica antes de abrir.
 - Soporta menú superior, gesto lateral o pestaña inferior `Menu`, interfaz en
   inglés o español y pantalla horizontal.
+- Antes de cada corrida se bloquea la rotación en vertical (acelerómetro off,
+  0°) y se refuerza cada pocos segundos mientras dura.
 - Los equipos de Facebook se marcan con `"platform": "facebook"` en `devices.json`.
 
 ## Roles por PC (4 equipos)

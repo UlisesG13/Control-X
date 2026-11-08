@@ -243,6 +243,36 @@ function detectBlock(xml) {
   return null;
 }
 
+async function rotation(deviceId) {
+  try {
+    const out = await adbText(['-s', deviceId, 'shell', 'dumpsys', 'window']);
+    const m = /mRotation=(\d)/.exec(out);
+    if (m) return Number(m[1]);
+  } catch (e) { /* sin datos */ }
+  return 0;
+}
+
+async function forcePortrait(deviceId) {
+  try {
+    await adbText(['-s', deviceId, 'shell', 'settings', 'put', 'system', 'accelerometer_rotation', '0']);
+  } catch (e) { /* seguir */ }
+  try {
+    await adbText(['-s', deviceId, 'shell', 'settings', 'put', 'system', 'user_rotation', '0']);
+  } catch (e) { /* seguir */ }
+}
+
+async function lockPortrait(deviceId) {
+  await forcePortrait(deviceId);
+  await sleep(600);
+  const r = await rotation(deviceId);
+  if (r % 2 === 1) {
+    // Reforzar si la app había solicitado horizontal.
+    await forcePortrait(deviceId);
+    await sleep(400);
+  }
+  return r;
+}
+
 module.exports = {
   FB_PKG,
   FB_ACTIVITY,
@@ -265,6 +295,9 @@ module.exports = {
   keyevent,
   swipe,
   screenSize,
+  rotation,
+  lockPortrait,
+  forcePortrait,
   foreground,
   isInstalled,
   appVersion,

@@ -213,6 +213,8 @@ Panel Facebook (8788)
   reporta "sin verificación de estado". En inglés se verifica con "pressed".
 - Soporta las variantes de menú (hamburguesa, gesto lateral o pestaña
   inferior "Menu"), la interfaz en inglés o español y la pantalla horizontal.
+- Antes de cada corrida se bloquea la rotación en vertical (acelerómetro
+  desactivado y 0°) y se refuerza cada pocos segundos mientras dura.
 
 Roles por PC (4 equipos)
 ------------------------
