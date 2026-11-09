@@ -251,8 +251,44 @@ async function findVisibleAccount(deviceId, name) {
   return { node: null, xml };
 }
 
+function chooserScreen(xml) {
+  return !!ui.find(xml, n =>
+    /usar otro perfil|use another profile|crear cuenta nueva|create new account/i.test(ui.label(n)));
+}
+
+async function recoverFromChooser(deviceId) {
+  let xml = await ui.dump(deviceId, 'chooser-recover');
+  if (!chooserScreen(xml)) return false;
+  const names = parseAccounts(xml)
+    .filter(n => !/configuraci|settings/i.test(n))
+    .slice(0, 4);
+  for (const name of names) {
+    const nodes = ui.findAll(xml, n => plain(stripNotifications(ui.label(n))) === plain(name));
+    const node = nodes.find(n => ui.clickable(n)) || nodes[0];
+    if (!node) continue;
+    await ui.tapNode(deviceId, node);
+    await sleep(5000);
+    const fg = await ui.foreground(deviceId);
+    const after = await ui.dump(deviceId, 'chooser-after');
+    if (fg.pkg === 'com.facebook.katana' && !/loggedout/i.test(fg.activity) && !chooserScreen(after)) {
+      return true;
+    }
+    xml = after;
+  }
+  return false;
+}
+
 async function listAccounts(deviceId) {
-  const menuXml = await openMenu(deviceId);
+  let menuXml;
+  try {
+    menuXml = await openMenu(deviceId);
+  } catch (e) {
+    // Sesión cerrada: el equipo puede estar en el selector de perfiles
+    // guardados. Elegir uno y reintentar el menú.
+    if (!(await recoverFromChooser(deviceId))) throw e;
+    await sleep(2500);
+    menuXml = await openMenu(deviceId);
+  }
   let current = '';
   const node = ui.find(menuXml, n => /,\s*(see your profile|ver tu perfil|consulta tu perfil)$/i.test(ui.desc(n)));
   if (node) current = ui.desc(node).replace(/,\s*(see your profile|ver tu perfil|consulta tu perfil)$/i, '').trim();
