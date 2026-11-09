@@ -210,8 +210,13 @@ Panel Facebook (8788)
 - Captura, diagnóstico, historial e informe propios, separados de X.
 - Los equipos de Facebook se marcan con "platform": "facebook" en devices.json.
 - El puente resuelve enlaces cortos share/p a la URL canónica antes de abrir.
-- En español el botón Like no expone estado; la reacción se aplica y se
-  reporta "sin verificación de estado". En inglés se verifica con "pressed".
+- En español el botón Like puede no exponer estado; la reacción se verifica
+  con "Reaccionaste: …" y, si no, se reporta sin verificación de estado.
+- En Reels o visor inmersivo, desplaza un poco para mostrar la barra de
+  acciones. La reacción se ancla por el texto del post y por el autor para no
+  reaccionar a otra publicación.
+- Si el móvil queda en el selector de perfiles guardados, elige uno y sigue.
+  Si pide contraseña o abre un gestor de credenciales, la cuenta se omite.
 - Soporta las variantes de menú (hamburguesa, gesto lateral o pestaña
   inferior "Menu"), la interfaz en inglés o español y la pantalla horizontal.
 - Antes de cada corrida se bloquea la rotación en vertical (acelerómetro
@@ -237,8 +242,8 @@ Orientación
 -----------
 - Los equipos 1–20 (X) y 21–40 (Facebook) quedan en vertical: auto-rotación
   desactivada y 0°.
-- El puente fuerza vertical al iniciar cada equipo y cada segundo durante
-  una acción de X. En las PC de X revisa los equipos cada 3 s.
+- El puente fuerza vertical al iniciar cada equipo, cada segundo durante una
+  acción de X y revisa todos los equipos cada 3 s, en cualquier rol.
 - Android 9 no permite bloquear una app que fuerce horizontal; si alguna lo
   hace, el vigilante la devuelve a vertical en 3 s o menos.
 

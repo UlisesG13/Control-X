@@ -50,6 +50,11 @@ aviso.
   inglés o español y pantalla horizontal.
 - Antes de cada corrida se bloquea la rotación en vertical (acelerómetro off,
   0°) y se refuerza cada pocos segundos mientras dura.
+- En publicaciones tipo Reel o visor inmersivo, desplaza un poco para mostrar
+  la barra de acciones; ancla la reacción por el texto del post y por el autor
+  para no reaccionar a otra publicación.
+- Si el móvil está en el selector de perfiles guardados, elige uno y continúa.
+  Si pide contraseña o abre un gestor de credenciales, la cuenta se omite.
 - Los equipos de Facebook se marcan con `"platform": "facebook"` en `devices.json`.
 
 ## Roles por PC (4 equipos)
@@ -73,8 +78,9 @@ enlace a X cuando corre en rol `facebook`.
 
 - Los equipos 1–20 (X) y 21–40 (Facebook) trabajan en vertical: auto-rotación
   desactivada y 0°.
-- El puente fuerza vertical al iniciar cada equipo y cada segundo durante una
-  acción de X; en las PC de X revisa los equipos cada 3 s.
+- El puente fuerza vertical al iniciar cada equipo, cada segundo durante una
+  acción de X y revisa todos los equipos cada 3 s, en cualquier rol (X,
+  facebook o both).
 - Android 9 no permite bloquear una app que fuerce horizontal; el vigilante
   la devuelve a vertical en 3 s o menos.
 
