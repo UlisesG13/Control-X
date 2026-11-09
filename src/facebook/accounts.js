@@ -256,24 +256,34 @@ function chooserScreen(xml) {
     /usar otro perfil|use another profile|crear cuenta nueva|create new account/i.test(ui.label(n)));
 }
 
+function feedVisible(xml) {
+  return !!ui.find(xml, n =>
+    /^(Menú|Menu)$/i.test(ui.desc(n)) ||
+    /^(Inicio|Home),\s*(pestaña|tab)/i.test(ui.label(n)) ||
+    /^(Inicio|Home)$/i.test(ui.desc(n)) ||
+    /¿Qué estás pensando\?|What's on your mind\?/i.test(ui.label(n)) ||
+    /^(Reels|Marketplace|Notificaciones|Notifications)$/i.test(ui.desc(n)));
+}
+
 async function recoverFromChooser(deviceId) {
   let xml = await ui.dump(deviceId, 'chooser-recover');
   if (!chooserScreen(xml)) return false;
   const names = parseAccounts(xml)
-    .filter(n => !/configuraci|settings/i.test(n))
-    .slice(0, 4);
+    .filter(n => !/facebook from meta|configuraci|settings|usar otro|use another|crear cuenta|create new|inicia sesi|log in/i.test(n))
+    .slice(0, 5);
   for (const name of names) {
     const nodes = ui.findAll(xml, n => plain(stripNotifications(ui.label(n))) === plain(name));
     const node = nodes.find(n => ui.clickable(n)) || nodes[0];
     if (!node) continue;
     await ui.tapNode(deviceId, node);
-    await sleep(5000);
-    const fg = await ui.foreground(deviceId);
-    const after = await ui.dump(deviceId, 'chooser-after');
-    if (fg.pkg === 'com.facebook.katana' && !/loggedout/i.test(fg.activity) && !chooserScreen(after)) {
-      return true;
+    // El feed puede tardar y dumpsys sigue mostrando "loggedout":
+    // se comprueba el contenido real de la pantalla.
+    for (let i = 0; i < 6; i++) {
+      await sleep(1500);
+      const after = await ui.dump(deviceId, 'chooser-after');
+      if (!chooserScreen(after) && feedVisible(after)) return true;
+      if (i === 5) xml = after;
     }
-    xml = after;
   }
   return false;
 }

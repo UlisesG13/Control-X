@@ -63,7 +63,11 @@ function authorFromLabel(label) {
   let m = /^More options for (.+?)[’']s post$/i.exec(l);
   if (m) return m[1];
   m = /^Más opciones para la publicación de (.+)$/i.exec(l);
-  if (m) return m[1];
+  if (m) return m[1].trim();
+  m = /^Publicación de (.+)$/i.exec(l);
+  if (m) return m[1].trim();
+  m = /^Post by (.+)$/i.exec(l);
+  if (m) return m[1].trim();
   return '';
 }
 
@@ -106,10 +110,10 @@ function targetInfo(xml, expectedAuthor, expectedText) {
         if (a) author = a;
       }
       for (let i = idx; i < list.length && i < idx + 60; i++) {
-        if (isReactionButton(list[i])) return { button: list[i], author };
+        if (isReactionButton(list[i])) return { button: list[i], author: author || String(expectedAuthor || '') };
         if (isCommentButton(list[i])) {
           const left = buttonLeftOfComment(list, i);
-          if (left) return { button: left, author, unlabeled: true };
+          if (left) return { button: left, author: author || String(expectedAuthor || ''), unlabeled: true };
         }
       }
     }
@@ -177,15 +181,19 @@ function dockReactions(xml) {
 function firstActionButton(xml) {
   const list = ui.nodes(xml);
   let author = '';
+  // Primero el botón real de reacción (etiquetado o a la izquierda de
+  // "Comentar"); "Reaccionar" suele ser el contador y abre otra pantalla.
   for (let i = 0; i < list.length; i++) {
     const a = authorFromLabel(ui.label(list[i]));
     if (a) author = a;
     if (isReactionButton(list[i])) return { button: list[i], unlabeled: false, react: false, author };
-    if (isReactButton(list[i])) return { button: list[i], unlabeled: false, react: true, author };
     if (isCommentButton(list[i])) {
       const left = buttonLeftOfComment(list, i);
       if (left) return { button: left, unlabeled: true, react: false, author };
     }
+  }
+  for (let i = 0; i < list.length; i++) {
+    if (isReactButton(list[i])) return { button: list[i], unlabeled: false, react: true, author };
   }
   return { button: null, unlabeled: false, react: false, author: '' };
 }
@@ -297,6 +305,10 @@ async function applyReaction(deviceId, postUrl, reactionName, expectedAuthor, ex
   }
 
   const author = target.author || '';
+  const prior = reactionFromText(xml);
+  if (prior === reaction) {
+    return { status: 'already', reaction, author, detail: `ya tenía ${reaction}` };
+  }
   const state = reactionState(target.button);
   if (state === reaction) {
     return { status: 'already', reaction, author, detail: `ya tenía ${reaction}` };
