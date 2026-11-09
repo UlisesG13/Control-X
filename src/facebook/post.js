@@ -176,15 +176,18 @@ function dockReactions(xml) {
 
 function firstActionButton(xml) {
   const list = ui.nodes(xml);
+  let author = '';
   for (let i = 0; i < list.length; i++) {
-    if (isReactionButton(list[i])) return { button: list[i], unlabeled: false, react: false };
-    if (isReactButton(list[i])) return { button: list[i], unlabeled: false, react: true };
+    const a = authorFromLabel(ui.label(list[i]));
+    if (a) author = a;
+    if (isReactionButton(list[i])) return { button: list[i], unlabeled: false, react: false, author };
+    if (isReactButton(list[i])) return { button: list[i], unlabeled: false, react: true, author };
     if (isCommentButton(list[i])) {
       const left = buttonLeftOfComment(list, i);
-      if (left) return { button: left, unlabeled: true, react: false };
+      if (left) return { button: left, unlabeled: true, react: false, author };
     }
   }
-  return { button: null, unlabeled: false, react: false };
+  return { button: null, unlabeled: false, react: false, author: '' };
 }
 
 function displaySize(xml) {
@@ -213,7 +216,7 @@ function pickTarget(xml, expectedAuthor, expectedText) {
   const first = firstActionButton(xml);
   if (first.button && visibleButton(first.button, xml)) {
     if (first.react || (!expectedText && !expectedAuthor)) {
-      return { button: first.button, author: expectedAuthor || '', unlabeled: first.unlabeled, react: !!first.react };
+      return { button: first.button, author: first.author || expectedAuthor || '', unlabeled: first.unlabeled, react: !!first.react };
     }
   }
   return { button: null, author: '' };
@@ -229,30 +232,52 @@ async function dismissOverlays(deviceId) {
   }
 }
 
+async function revealImmersiveBar(deviceId, xml, expectedAuthor, expectedText) {
+  const fg = await ui.foreground(deviceId);
+  if (!/ImmersiveActivity/i.test(fg.activity)) return null;
+  const dim = displaySize(xml) || await ui.screenSize(deviceId);
+  // En el visor inmersivo la barra de acciones queda oculta; un
+  // desplazamiento corto la muestra sin cerrar la publicación.
+  await ui.swipe(deviceId, dim.w / 2, dim.h * 0.68, dim.w / 2, dim.h * 0.50, 700);
+  await sleep(1600);
+  const after = await ui.dump(deviceId, 'post-immersive');
+  const t = pickTarget(after, expectedAuthor, expectedText);
+  return t.button ? { xml: after, target: t } : null;
+}
+
 async function openPost(deviceId, url, expectedAuthor, expectedText) {
   await dismissOverlays(deviceId);
   await ui.launchUrl(deviceId, url);
   await sleep(9000);
-  await ui.closeImmersive(deviceId);
 
   let xml = await ui.dump(deviceId, 'post');
   let target = pickTarget(xml, expectedAuthor, expectedText);
   if (target.button) return { xml, target };
 
+  const immersive = await revealImmersiveBar(deviceId, xml, expectedAuthor, expectedText);
+  if (immersive) return immersive;
+
+  await ui.closeImmersive(deviceId);
   await ui.forceStop(deviceId);
   await sleep(800);
   await ui.launchUrl(deviceId, url);
   await sleep(10000);
-  await ui.closeImmersive(deviceId);
   xml = await ui.dump(deviceId, 'post2');
   target = pickTarget(xml, expectedAuthor, expectedText);
   if (target.button) return { xml, target };
 
+  const immersive2 = await revealImmersiveBar(deviceId, xml, expectedAuthor, expectedText);
+  if (immersive2) return immersive2;
+
+  await ui.closeImmersive(deviceId);
+
   // Desplazar usando el tamaño real del dump (puede estar en horizontal).
   const dim = displaySize(xml) || await ui.screenSize(deviceId);
-  for (let i = 0; i < 6; i++) {
-    await ui.swipe(deviceId, dim.w / 2, dim.h * 0.80, dim.w / 2, dim.h * 0.35, 350);
-    await sleep(900);
+  // Pasos cortos y lentos: un gesto largo provoca inercia y puede
+  // saltarse la barra de reacción del post.
+  for (let i = 0; i < 10; i++) {
+    await ui.swipe(deviceId, dim.w / 2, dim.h * 0.74, dim.w / 2, dim.h * 0.56, 650);
+    await sleep(1200);
     xml = await ui.dump(deviceId, 'post-scroll');
     target = pickTarget(xml, expectedAuthor, expectedText);
     if (target.button) return { xml, target };

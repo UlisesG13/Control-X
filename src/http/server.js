@@ -75,35 +75,33 @@ async function main() {
   console.log('==============================================');
   console.log('Deja esta ventana abierta mientras uses el panel.');
 
-  // En las PC de X, mantener los equipos en vertical aunque una app
-  // reactive la auto-rotación.
-  if (role !== 'facebook') {
-    let enforcing = false;
-    const enforcePortrait = async () => {
-      if (enforcing) return;
-      enforcing = true;
-      try {
-        const ws = getWsapi();
-        if (!ws) return;
-        const list = await ws.devices();
-        const conf = getDevicesConfig();
-        const xdevs = list.filter(d => {
-          const cfg = conf.devices[String(d.no)] || conf.devices[d.deviceId];
-          return cfg && cfg.platform !== 'facebook';
-        });
-        for (let i = 0; i < xdevs.length; i += 5) {
-          await Promise.all(xdevs.slice(i, i + 5).map(d => forcePortrait(d.deviceId).catch(() => {})));
-        }
-      } catch (e) {
-        /* CXT no disponible */
-      } finally {
-        enforcing = false;
+  // Mantener todos los equipos en vertical aunque una app reactive la
+  // auto-rotación. Aplica a X y a Facebook, en cualquier rol.
+  let enforcing = false;
+  const enforcePortrait = async () => {
+    if (enforcing) return;
+    enforcing = true;
+    try {
+      const ws = getWsapi();
+      if (!ws) return;
+      const list = await ws.devices();
+      const conf = getDevicesConfig();
+      const ready = list.filter(d => {
+        const cfg = conf.devices[String(d.no)] || conf.devices[d.deviceId];
+        return cfg && cfg.no !== 32;
+      });
+      for (let i = 0; i < ready.length; i += 5) {
+        await Promise.all(ready.slice(i, i + 5).map(d => forcePortrait(d.deviceId).catch(() => {})));
       }
-    };
-    setTimeout(enforcePortrait, 3000);
-    setInterval(enforcePortrait, 3000);
-    console.log(' Bloqueo vertical: equipos X revisados cada 3 s');
-  }
+    } catch (e) {
+      /* CXT no disponible */
+    } finally {
+      enforcing = false;
+    }
+  };
+  setTimeout(enforcePortrait, 3000);
+  setInterval(enforcePortrait, 3000);
+  console.log(' Bloqueo vertical: todos los equipos revisados cada 3 s');
 
   if (!noOpen) {
     servers.forEach((s, i) => {
@@ -121,5 +119,6 @@ async function main() {
 }
 
 module.exports = { main };
+
 
 

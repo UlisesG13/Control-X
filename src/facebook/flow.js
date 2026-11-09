@@ -51,6 +51,8 @@ async function runFacebookLoop(deviceId, opts, ctx) {
 
   const resolved = await resolveFacebookUrl(postUrl);
   const openUrl = resolved.url || postUrl;
+  const expectedAuthor = String(o.author || resolved.author || '').trim();
+  const expectedText = String(o.text || resolved.text || '').trim();
 
   const battery = await batteryLevel(deviceId);
   if (battery != null && battery <= 5) {
@@ -87,7 +89,7 @@ async function runFacebookLoop(deviceId, opts, ctx) {
   log('info', `Cuentas en Facebook: ${allNames.join(', ')}`);
   log('info', `Facebook ${version || '(versión no confirmada)'}`);
   log('info', `Publicación: ${openUrl}`);
-  if (resolved.author) log('info', `Autor: ${resolved.author}`);
+  if (expectedAuthor) log('info', `Autor: ${expectedAuthor}`);
 
   const matches = name => !only.length ||
     only.some(x => accounts.plain(x) === accounts.plain(name));
@@ -175,7 +177,7 @@ async function runFacebookLoop(deviceId, opts, ctx) {
 
     let res;
     try {
-      res = await post.applyReaction(deviceId, openUrl, reaction, resolved.author, resolved.text);
+      res = await post.applyReaction(deviceId, openUrl, reaction, expectedAuthor, expectedText);
     } catch (e) {
       res = { status: 'fail', detail: e.message, author: '', reaction };
     }

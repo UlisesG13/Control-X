@@ -39,8 +39,9 @@ function meta(html, prop) {
 function curl(url) {
   return new Promise((resolve, reject) => {
     const args = [
-      '-sL', '--max-time', '20',
+      '-sL', '--max-time', '20', '--compressed',
       '-H', 'accept-language: es-MX,es;q=0.9,en;q=0.8',
+      '-H', 'user-agent: ' + UA,
       '-w', '\n===FBURL===%{url_effective}',
       url
     ];
@@ -62,12 +63,20 @@ async function resolveFacebookUrl(raw) {
 
   let html = '';
   let finalUrl = original;
-  try {
-    const r = await curl(original);
-    html = r.html;
-    finalUrl = r.finalUrl || original;
-  } catch (e) {
-    return { original, url: original, author: '', text: '', error: e.message };
+  let error = '';
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const r = await curl(original);
+      html = r.html;
+      finalUrl = r.finalUrl || original;
+      if (meta(html, 'og:title') || meta(html, 'og:description')) break;
+    } catch (e) {
+      error = e.message;
+    }
+    await new Promise(resolve => setTimeout(resolve, 900));
+  }
+  if (!html) {
+    return { original, url: original, author: '', text: '', error };
   }
 
   const ogUrl = meta(html, 'og:url');

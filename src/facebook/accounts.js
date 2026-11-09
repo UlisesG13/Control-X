@@ -82,6 +82,8 @@ async function tapMenuButton(deviceId, xml) {
 }
 
 async function openMenu(deviceId) {
+  await ensureForeground(deviceId);
+  await sleep(900);
   let xml = await ui.dump(deviceId, 'menu');
   if (menuOpened(xml)) return xml;
 
@@ -114,7 +116,7 @@ async function openMenu(deviceId) {
   }
 
   await ui.resetToFeed(deviceId);
-  await sleep(1400);
+  await sleep(2600);
   xml = await ui.dump(deviceId, 'menu2');
   if (menuOpened(xml)) return xml;
   after = await tapMenuButton(deviceId, xml);
@@ -128,6 +130,14 @@ async function openMenu(deviceId) {
     after = await tapMenuButton(deviceId, xml);
     if (after && menuOpened(after)) return after;
   }
+
+  // Último intento: volver a lanzar Facebook y esperar el feed completo.
+  await ui.resetToFeed(deviceId);
+  await sleep(4000);
+  xml = await ui.dump(deviceId, 'menu4');
+  if (menuOpened(xml)) return xml;
+  after = await tapMenuButton(deviceId, xml);
+  if (after && menuOpened(after)) return after;
 
   throw new Error('No encontré el menú de Facebook');
 }

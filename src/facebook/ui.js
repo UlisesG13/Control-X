@@ -176,8 +176,21 @@ async function wake(deviceId) {
 }
 
 async function bringFront(deviceId) {
-  await adbText(['-s', deviceId, 'shell', 'monkey', '-p', FB_PKG, '-c', 'android.intent.category.LAUNCHER', '1']);
-  await sleep(2600);
+  // Abrir directamente la actividad principal: en varios equipos monkey
+  // abre LoginActivity aunque la sesión siga activa.
+  await adbText(['-s', deviceId, 'shell', 'am', 'start', '-f', '0x10008000', '-n', FB_ACTIVITY]);
+  await sleep(1200);
+  let fg = await foreground(deviceId);
+  if (fg.pkg !== FB_PKG) {
+    await adbText(['-s', deviceId, 'shell', 'monkey', '-p', FB_PKG, '-c', 'android.intent.category.LAUNCHER', '1']);
+  }
+  // Esperar a que Facebook esté realmente al frente y el feed cargue.
+  for (let i = 0; i < 10; i++) {
+    await sleep(800);
+    fg = await foreground(deviceId);
+    if (fg.pkg === FB_PKG) break;
+  }
+  await sleep(1500);
 }
 
 async function forceStop(deviceId) {
@@ -210,10 +223,14 @@ async function closeImmersive(deviceId) {
 
 // ---------------------------------------------------------------- dump
 async function dump(deviceId, tag) {
-  const file = `/sdcard/fb-${tag || 'dump'}.xml`;
-  for (let attempt = 0; attempt < 2; attempt++) {
+  const base = `/sdcard/fb-${tag || 'dump'}`;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const file = `${base}${attempt >= 2 ? '-c' + attempt : ''}.xml`;
     try {
-      await adbText(['-s', deviceId, 'shell', 'uiautomator', 'dump', file]);
+      const args = attempt >= 2
+        ? ['-s', deviceId, 'shell', 'uiautomator', 'dump', '--compressed', file]
+        : ['-s', deviceId, 'shell', 'uiautomator', 'dump', file];
+      await adbText(args);
       const r = await adb(['-s', deviceId, 'exec-out', 'cat', file], { encoding: 'utf8' });
       const xml = String(r.stdout || '');
       if (xml.includes('<hierarchy')) return xml;
