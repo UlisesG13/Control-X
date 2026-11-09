@@ -1,4 +1,4 @@
-'use strict';
+﻿'use strict';
 
 // Facebook: abrir la publicación, leer el estado y aplicar una reacción.
 // Soporta la interfaz en inglés y en español.
@@ -9,6 +9,7 @@ const { sleep } = require('../core/util');
 const REACTIONS = ['Like', 'Love', 'Care', 'Haha', 'Wow', 'Sad', 'Angry'];
 const REACTION_RE = /^(Like|Love|Care|Haha|Wow|Sad|Angry) button(,|\.)/i;
 const COMMENT_RE = /^(Comment|Comentar)$/i;
+const REACT_BUTTON_RE = /^(Reaccionar|React)$/i;
 
 const ES_LABEL = {
   Like: 'Me gusta',
@@ -38,6 +39,10 @@ function normalizeReaction(value) {
 
 function isReactionButton(node) {
   return ui.clickable(node) && REACTION_RE.test(ui.desc(node));
+}
+
+function isReactButton(node) {
+  return ui.clickable(node) && REACT_BUTTON_RE.test(ui.label(node));
 }
 
 function isCommentButton(node) {
@@ -143,6 +148,19 @@ function targetInfo(xml, expectedAuthor, expectedText) {
   };
 }
 
+function reactionFromText(xml) {
+  const all = ui.texts(xml).join('\n');
+  const m = /(?:Reaccionaste|You reacted)[:\s]+([^\n,]+)/i.exec(all);
+  if (!m) return null;
+  const v = plain(m[1]);
+  const map = {
+    'me gusta': 'Like', 'me encanta': 'Love', 'me importa': 'Care',
+    'me divierte': 'Haha', 'me asombra': 'Wow', 'me entristece': 'Sad', 'me enoja': 'Angry',
+    like: 'Like', love: 'Love', care: 'Care', haha: 'Haha', wow: 'Wow', sad: 'Sad', angry: 'Angry'
+  };
+  return map[v] || null;
+}
+
 function dockReactions(xml) {
   const out = new Map();
   for (const n of ui.nodes(xml)) {
@@ -159,13 +177,14 @@ function dockReactions(xml) {
 function firstActionButton(xml) {
   const list = ui.nodes(xml);
   for (let i = 0; i < list.length; i++) {
-    if (isReactionButton(list[i])) return { button: list[i], unlabeled: false };
+    if (isReactionButton(list[i])) return { button: list[i], unlabeled: false, react: false };
+    if (isReactButton(list[i])) return { button: list[i], unlabeled: false, react: true };
     if (isCommentButton(list[i])) {
       const left = buttonLeftOfComment(list, i);
-      if (left) return { button: left, unlabeled: true };
+      if (left) return { button: left, unlabeled: true, react: false };
     }
   }
-  return { button: null, unlabeled: false };
+  return { button: null, unlabeled: false, react: false };
 }
 
 function displaySize(xml) {
@@ -191,10 +210,10 @@ function pickTarget(xml, expectedAuthor, expectedText) {
     if (byAuthor.button && visibleButton(byAuthor.button, xml)) return byAuthor;
   }
 
-  if (!expectedText && !expectedAuthor) {
-    const first = firstActionButton(xml);
-    if (first.button && visibleButton(first.button, xml)) {
-      return { button: first.button, author: '', unlabeled: first.unlabeled };
+  const first = firstActionButton(xml);
+  if (first.button && visibleButton(first.button, xml)) {
+    if (first.react || (!expectedText && !expectedAuthor)) {
+      return { button: first.button, author: expectedAuthor || '', unlabeled: first.unlabeled, react: !!first.react };
     }
   }
   return { button: null, author: '' };
@@ -279,6 +298,10 @@ async function applyReaction(deviceId, postUrl, reactionName, expectedAuthor, ex
     await ui.tapNode(deviceId, option);
     await sleep(2200);
     const after = await ui.dump(deviceId, 'after-react');
+    const textState = reactionFromText(after);
+    if (textState === reaction) {
+      return { status: 'ok', reaction, author, detail: reaction + ' aplicada' };
+    }
     const now = targetInfo(after, author, expectedText);
     let nowButton = now.button;
     if (!nowButton) nowButton = firstActionButton(after).button;
@@ -308,3 +331,4 @@ module.exports = {
   openPost,
   applyReaction
 };
+
