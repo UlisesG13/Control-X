@@ -322,6 +322,15 @@ async function ffLikePostVisual(deviceId, postUrl) {
 
   sus = await ffCheckSuspension(deviceId, 'post_sus_fin');
   if (sus) throw skipError(sus.kind);
+  // Verificación no visual: el árbol de accesibilidad puede confirmar el Like
+  // aunque la captura del corazón falle.
+  try {
+    const xml = await ffDump(deviceId, 'post_final');
+    const like = ffFindLike(xml);
+    if (like && /Liked$/.test(ffAttr(like, 'text') || '')) {
+      return { already: false, after: 'Liked', url: postUrl };
+    }
+  } catch (e) { /* se informa el fallo original */ }
   throw new Error('No pude confirmar el Like en Firefox');
 }
 

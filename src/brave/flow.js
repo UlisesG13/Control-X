@@ -87,15 +87,15 @@ async function runProfileLoop(cdp, sid, opts, ctx) {
     return null;
   };
 
-  const navigate = async (url, timeout = 45000) => {
-    for (let attempt = 1; attempt <= 2; attempt++) {
+  const navigate = async (url, timeout = 60000) => {
+    for (let attempt = 1; attempt <= 3; attempt++) {
       try {
         await cdp.send('Page.navigate', { url }, sid, timeout);
         return;
       } catch (e) {
         if (e && e.stopped) throw e;
-        if (attempt === 2) throw e;
-        await sleep(1500);
+        if (attempt === 3) throw e;
+        await sleep(2000);
       }
     }
   };
