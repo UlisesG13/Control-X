@@ -83,6 +83,7 @@ async function tapMenuButton(deviceId, xml) {
 
 async function openMenu(deviceId) {
   await ensureForeground(deviceId);
+  await ui.dismissSystemDialog(deviceId);
   await sleep(900);
   let xml = await ui.dump(deviceId, 'menu');
   if (menuOpened(xml)) return xml;

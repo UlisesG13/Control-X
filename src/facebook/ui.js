@@ -221,6 +221,23 @@ async function closeImmersive(deviceId) {
   return true;
 }
 
+// Diálogos del sistema (ubicación, permisos, ANR) que tapan Facebook.
+async function dismissSystemDialog(deviceId, xml) {
+  const x = xml || await dump(deviceId, 'sysdlg');
+  const dialog = /precisi[oó]n de la ubicaci[oó]n|no, gracias|location accuracy|no thanks|no responde|isn't responding|denegar|deny|permitir|allow/i.test(x);
+  if (!dialog) return false;
+  const no = find(x, n =>
+    /^(No, gracias|No thanks|Denegar|Deny|Cancelar|Cancel|Cerrar|Close|Ahora no|Not now)$/i.test(label(n)) && clickable(n));
+  if (no) {
+    await tapNode(deviceId, no);
+    await sleep(900);
+    return true;
+  }
+  await back(deviceId);
+  await sleep(900);
+  return true;
+}
+
 // ---------------------------------------------------------------- dump
 async function dump(deviceId, tag) {
   const base = `/sdcard/fb-${tag || 'dump'}`;
@@ -324,6 +341,7 @@ module.exports = {
   resetToFeed,
   launchUrl,
   closeImmersive,
+  dismissSystemDialog,
   dump,
   detectBlock
 };

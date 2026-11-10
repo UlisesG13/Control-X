@@ -254,9 +254,11 @@ async function revealImmersiveBar(deviceId, xml, expectedAuthor, expectedText) {
 }
 
 async function openPost(deviceId, url, expectedAuthor, expectedText) {
+  await ui.dismissSystemDialog(deviceId);
   await dismissOverlays(deviceId);
   await ui.launchUrl(deviceId, url);
   await sleep(9000);
+  await ui.dismissSystemDialog(deviceId);
 
   let xml = await ui.dump(deviceId, 'post');
   let target = pickTarget(xml, expectedAuthor, expectedText);
@@ -270,6 +272,7 @@ async function openPost(deviceId, url, expectedAuthor, expectedText) {
   await sleep(800);
   await ui.launchUrl(deviceId, url);
   await sleep(10000);
+  await ui.dismissSystemDialog(deviceId);
   xml = await ui.dump(deviceId, 'post2');
   target = pickTarget(xml, expectedAuthor, expectedText);
   if (target.button) return { xml, target };
