@@ -224,7 +224,7 @@ async function closeImmersive(deviceId) {
 // Diálogos del sistema (ubicación, permisos, ANR) que tapan Facebook.
 async function dismissSystemDialog(deviceId, xml) {
   const x = xml || await dump(deviceId, 'sysdlg');
-  const dialog = /precisi[oó]n de la ubicaci[oó]n|no, gracias|location accuracy|no thanks|no responde|isn't responding|denegar|deny|permitir|allow/i.test(x);
+  const dialog = /precisi[oó]n de la ubicaci[oó]n|no, gracias|location accuracy|no thanks|no responde|isn't responding|denegar|deny|permitir|allow|guardar tu informaci[oó]n|save your login|ahora no|not now/i.test(x);
   if (!dialog) return false;
   const no = find(x, n =>
     /^(No, gracias|No thanks|Denegar|Deny|Cancelar|Cancel|Cerrar|Close|Ahora no|Not now)$/i.test(label(n)) && clickable(n));

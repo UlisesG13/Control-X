@@ -353,9 +353,18 @@ async function switchTo(deviceId, name) {
 
   await ui.tapNode(deviceId, found.node);
   await sleep(3500);
+  // Puede aparecer el diálogo de Google "¿Guardar información de inicio de
+  // sesión?" y tapar la cuenta recién cambiada.
+  await ui.dismissSystemDialog(deviceId);
+  await sleep(800);
 
   const fg = await ui.foreground(deviceId);
-  const after = await ui.dump(deviceId, 'after-switch');
+  let after = await ui.dump(deviceId, 'after-switch');
+  if (/guardar tu informaci[oó]n|save your login|ahora no|not now/i.test(after)) {
+    await ui.dismissSystemDialog(deviceId, after);
+    await sleep(1200);
+    after = await ui.dump(deviceId, 'after-switch2');
+  }
   const loggedOut = /loggedout/i.test(fg.activity) ||
     !!ui.find(after, n => /^(Use another profile|Create new account|Usar otro perfil|Crear cuenta nueva)$/i.test(ui.label(n)));
   if (loggedOut) {
