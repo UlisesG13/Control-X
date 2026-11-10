@@ -53,6 +53,12 @@ aviso.
 - En publicaciones tipo Reel o visor inmersivo, desplaza un poco para mostrar
   la barra de acciones; ancla la reacción por el texto del post y por el autor
   para no reaccionar a otra publicación.
+- Si el menú de reacciones no abre, para Like se toca directamente el botón
+  ya anclado; para Love se usa la pulsación larga.
+- Cierra diálogos del sistema (ubicación, SMS, permisos, ANR) que tapan
+  Facebook antes de abrir el menú o la publicación.
+- Si el feed no muestra la barra de menú, abre el perfil y usa el selector
+  de perfiles desde ahí.
 - Si el móvil está en el selector de perfiles guardados, elige uno y continúa.
   Si pide contraseña o abre un gestor de credenciales, la cuenta se omite.
 - Los equipos de Facebook se marcan con `"platform": "facebook"` en `devices.json`.

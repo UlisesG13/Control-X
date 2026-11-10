@@ -214,7 +214,11 @@ Panel Facebook (8788)
   con "Reaccionaste: …" y, si no, se reporta sin verificación de estado.
 - En Reels o visor inmersivo, desplaza un poco para mostrar la barra de
   acciones. La reacción se ancla por el texto del post y por el autor para no
-  reaccionar a otra publicación.
+  reaccionar a otra publicación; si el menú de reacciones no abre, para Like
+  se toca directamente el botón.
+- Cierra diálogos del sistema (ubicación, SMS, permisos, ANR) que tapan la app.
+  Si el feed no muestra la barra de menú, abre el perfil y usa el selector
+  de perfiles desde ahí.
 - Si el móvil queda en el selector de perfiles guardados, elige uno y sigue.
   Si pide contraseña o abre un gestor de credenciales, la cuenta se omite.
 - Soporta las variantes de menú (hamburguesa, gesto lateral o pestaña
