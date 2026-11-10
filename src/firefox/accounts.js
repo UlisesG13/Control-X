@@ -10,6 +10,7 @@ const { sleep } = require('../core/util');
 const { sleepStop, throwIfStopped, skipError } = require('../core/errors');
 const { classifySuspension } = require('../core/suspension');
 const { ACCOUNTS_URL } = require('../core/config');
+const { state } = require('../core/state');
 async function ffTabCount(deviceId) {
   try {
     let xml = await ffDumpNoPromo(deviceId, 'tabcount');
@@ -116,9 +117,29 @@ async function ffCheckSuspension(deviceId, tag) {
   return ffSuspensionFromXml(xml);
 }
 
+// La lista de cuentas ya visible no necesita recargarse: cada recarga es
+// un punto de fallo y hace más lento el cambio de cuenta.
+function ffAccountsPage(xml) {
+  return /Accounts \/ X/i.test(xml) ||
+    !!ffFindNode(xml, n => /^Switch to @[A-Za-z0-9_]+$/.test(ffText(n)));
+}
+
+async function ffEnsureAccounts(deviceId, tag) {
+  let xml = null;
+  try { xml = await ffDumpNoPromo(deviceId, tag || 'accpre'); } catch (e) { /* navegar */ }
+  if (xml && ffAccountsPage(xml)) return;
+  try {
+    await ffNavigate(deviceId, ACCOUNTS_URL);
+  } catch (e) {
+    // Si la barra falló pero la pantalla ya muestra la lista, se continúa.
+    const again = await ffDumpNoPromo(deviceId, 'accfallback').catch(() => '');
+    if (!ffAccountsPage(again)) throw e;
+  }
+}
+
 // Lee la pagina de cuentas: la actual (sin boton Switch) va primera.
 async function ffAccounts(deviceId) {
-  await ffNavigate(deviceId, ACCOUNTS_URL);
+  await ffEnsureAccounts(deviceId, 'accpre');
   let last = null;
   // X puede tardar 30 s o más en pintar la lista (visto en #8): se espera
   // hasta 45 s en vez de 14 s.
@@ -160,7 +181,7 @@ async function ffAccounts(deviceId) {
 }
 
 async function ffSwitchTo(deviceId, handle) {
-  await ffNavigate(deviceId, ACCOUNTS_URL);
+  await ffEnsureAccounts(deviceId, 'swpre');
   let row = null;
   // Misma espera ampliada que ffAccounts (X lento en algunos equipos).
   for (let i = 0; i < 30 && !row; i++) {

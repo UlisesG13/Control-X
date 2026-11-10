@@ -3,7 +3,7 @@
 // Flujo de Brave: cambio de cuenta, Like y verificacion por CDP.
 
 const { sleep } = require('../core/util');
-const { sleepStop, throwIfStopped, skipError } = require('../core/errors');
+const { sleepStop, throwIfStopped, skipError, stoppedError } = require('../core/errors');
 const {
   normalizeMaxAccounts, normalizeOnlyAccounts, normalizePace, paceDelay,
   X_URL, ACCOUNTS_URL
@@ -87,15 +87,36 @@ async function runProfileLoop(cdp, sid, opts, ctx) {
     return null;
   };
 
+  const navigate = async (url, timeout = 45000) => {
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        await cdp.send('Page.navigate', { url }, sid, timeout);
+        return;
+      } catch (e) {
+        if (e && e.stopped) throw e;
+        if (attempt === 2) throw e;
+        await sleep(1500);
+      }
+    }
+  };
+
   const gotoHome = async () => {
-    let st = await poll(HOME_STATE_JS,
-      s => /x\.com\/home/.test(s.href) && s.ready === 'complete' && s.arts > 0 && s.menu, 1200);
+    const ideal = s => /x\.com\/home/.test(s.href) && s.ready === 'complete' && s.menu && s.arts > 0;
+    const usable = s => /x\.com\/home/.test(s.href) && s.ready === 'complete' && s.menu;
+    let st = await poll(HOME_STATE_JS, ideal, 2500);
     if (st) return st;
-    await cdp.send('Page.navigate', { url: X_URL }, sid);
-    st = await poll(HOME_STATE_JS,
-      s => /x\.com\/home/.test(s.href) && s.ready === 'complete' && s.arts > 0 && s.menu, 30000);
-    if (!st) throw new Error('El feed de X no cargó');
-    return st;
+    // El feed puede tardar o venir vacío. Si el home cargó y hay menú de
+    // cuenta, se sigue: la publicación se abre igual y no se pierden cuentas.
+    st = await poll(HOME_STATE_JS, usable, 12000);
+    if (st) return st;
+    await navigate(X_URL);
+    st = await poll(HOME_STATE_JS, ideal, 30000);
+    if (st) return st;
+    st = await poll(HOME_STATE_JS, usable, 15000);
+    if (st) return st;
+    const block = await detectBraveBlock(cdp, sid).catch(() => null);
+    if (block) throw skipError(block.kind);
+    throw new Error('El feed de X no cargó');
   };
 
   const readCurrent = async () => {
@@ -143,7 +164,7 @@ async function runProfileLoop(cdp, sid, opts, ctx) {
   const gotoAccounts = async () => {
     let st = null;
     for (let attempt = 1; attempt <= 3 && !st; attempt++) {
-      await cdp.send('Page.navigate', { url: ACCOUNTS_URL }, sid);
+      await navigate(ACCOUNTS_URL);
       st = await poll(ACCOUNTS_STATE_JS, s =>
         /\/account\/switch/.test(s.href) && s.ready === 'complete' &&
         s.avatars.length >= 1, 45000);
@@ -183,7 +204,7 @@ async function runProfileLoop(cdp, sid, opts, ctx) {
       if (!ok2) throw new Error('No encontré @' + handle + ' en la lista');
     }
     const st = await poll(HOME_STATE_JS,
-      s => /x\.com\/home/.test(s.href) && s.ready === 'complete' && s.arts > 0 && s.menu, 30000);
+      s => /x\.com\/home/.test(s.href) && s.ready === 'complete' && s.menu, 30000);
     if (!st) throw new Error('No volvió al feed tras cambiar a @' + handle);
   };
 
@@ -239,7 +260,7 @@ async function runProfileLoop(cdp, sid, opts, ctx) {
 
   const gotoProfile = async () => {
     if (navMode === 'xsearch') return gotoProfileBySearch();
-    await cdp.send('Page.navigate', { url: profileUrl }, sid);
+    await navigate(profileUrl);
 
     let st = null;
     for (let i = 0; i < 36; i++) {
@@ -300,7 +321,21 @@ async function runProfileLoop(cdp, sid, opts, ctx) {
   const list = await gotoAccounts();
   note('info', `Cuentas en Brave: ${list.handles.map(h => '@' + h).join(', ')}`);
 
-  await gotoHome();
+  try {
+    await gotoHome();
+  } catch (e) {
+    const block = await detectBraveBlock(cdp, sid).catch(() => null);
+    const sus = block ? null : await detectSuspensionBrave(cdp, sid).catch(() => null);
+    const kind = block ? block.kind : (sus ? sus.kind : null);
+    if (kind) {
+      const msg = skipError(kind).message;
+      return {
+        ok: true, okCount: 0, skipped: 1, fail: 0,
+        summary: `0 OK, 1 omitidas, 0 fallos de ${list.handles.length} - ${msg}`
+      };
+    }
+    note('warn', `No cargó el feed de X (${e.message}); se intenta continuar con la cuenta actual`);
+  }
   const first = await readCurrent();
   const start = first.handle;
   let order;
@@ -357,7 +392,7 @@ async function runProfileLoop(cdp, sid, opts, ctx) {
         // Link pegado en el panel: se da Like a ESA publicación, no a la
         // última del perfil. Se navega en la misma pestaña de X.
         state(`${prefix}: abriendo la publicación…`);
-        await cdp.send('Page.navigate', { url: postUrl }, sid);
+        await navigate(postUrl);
         const st = await poll(PROFILE_STATE_JS,
           s => /\/status\/\d+/.test(s.href) && s.ready === 'complete' && s.arts >= 1, 30000);
         if (!st) throw new Error('No se abrió la publicación');
@@ -508,4 +543,5 @@ async function runProfileLoop(cdp, sid, opts, ctx) {
 // y taps por bounds. Es mas lento que Brave pero no necesita instalar nada.
 
 module.exports = { runProfileLoop };
+
 

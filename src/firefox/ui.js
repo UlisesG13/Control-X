@@ -278,6 +278,17 @@ async function ffNavigate(deviceId, url) {
     }
     await sleep(500);
   }
+  // Último recurso: si la pantalla ya es la lista de cuentas, la navegación
+  // se da por buena aunque la barra no exponga el texto.
+  try {
+    const lastXml = await ffDumpNoPromo(deviceId, 'navfinal');
+    if (/account\/switch/i.test(needle) && /Accounts \/ X/i.test(lastXml) && /Switch to @/.test(lastXml)) {
+      return { url: needle, verified: true, attempt: 3, fallback: true };
+    }
+    if (ffBarContains(lastXml, check)) {
+      return { url: needle, verified: true, attempt: 3, fallback: true };
+    }
+  } catch (e) { /* se informa el error original */ }
   throw new Error('No pude verificar la navegación a ' + typed + ' tras 3 intentos');
 }
 
