@@ -104,10 +104,20 @@ async function ffLikePost(deviceId) {
 // Captura la pantalla en bruto (RGBA) para leer el color del corazon sin depender
 // del arbol de accesibilidad, que en Firefox se queda congelado tras el scroll.
 async function ffScreenshot(deviceId) {
-  const r = await adb(['-s', deviceId, 'exec-out', 'screencap'], {
-    encoding: 'buffer', maxBuffer: 40 * 1024 * 1024, timeout: 45000
-  });
-  return r.stdout;
+  let lastErr = null;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const r = await adb(['-s', deviceId, 'exec-out', 'screencap'], {
+        encoding: 'buffer', maxBuffer: 40 * 1024 * 1024, timeout: 45000
+      });
+      if (r.stdout && r.stdout.length > 16) return r.stdout;
+      lastErr = new Error('Captura de pantalla vacía');
+    } catch (e) {
+      lastErr = e;
+    }
+    await sleep(800);
+  }
+  throw lastErr || new Error('No pude capturar la pantalla');
 }
 
 // Detecta la barra de acciones de X por su patrón de 5 iconos:
@@ -259,7 +269,14 @@ async function ffScrollTop(deviceId) {
 async function ffFindPinkLike(deviceId, maxSteps) {
   for (let i = 0; i < (maxSteps || 38); i++) {
     throwIfStopped();
-    const pink = ffPinkLike(await ffScreenshot(deviceId));
+    let pink = 0;
+    try {
+      pink = ffPinkLike(await ffScreenshot(deviceId));
+    } catch (e) {
+      // Un cuadro perdido no debe tumbar la cuenta: se sigue bajando.
+      await sleep(700);
+      continue;
+    }
     if (pink >= 150) return { liked: true, pink };
     await ffKey(deviceId, 20);
     await sleepStop(450 + Math.floor(Math.random() * 300));

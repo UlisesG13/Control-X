@@ -119,7 +119,7 @@ async function runProfileLoop(cdp, sid, opts, ctx) {
     throw new Error('El feed de X no cargó');
   };
 
-  const readCurrent = async () => {
+  const readCurrentOnce = async () => {
     const opened = await cdp.evaluate(sid, `(() => {
       const b = document.querySelector('[data-testid="DashButton_ProfileIcon_Link"]');
       if (!b) return false;
@@ -159,6 +159,19 @@ async function runProfileLoop(cdp, sid, opts, ctx) {
       throw new Error('No pude leer la cuenta actual');
     }
     return st;
+  };
+
+  // El menú de cuenta puede tardar o cerrarse solo: se reintenta una vez.
+  const readCurrent = async () => {
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        return await readCurrentOnce();
+      } catch (e) {
+        if (e && e.skip) throw e;
+        if (attempt === 2) throw e;
+        await sleep(1200);
+      }
+    }
   };
 
   const gotoAccounts = async () => {
