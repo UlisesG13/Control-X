@@ -180,10 +180,14 @@ async function handler(req, res, panel) {
         maxAccounts: normalizeMaxAccounts(body.maxAccounts),
         browser: String(body.browser || 'brave').toLowerCase() === 'firefox' ? 'firefox' : 'brave',
         navMode: String(body.navMode || 'direct').toLowerCase() === 'xsearch' ? 'xsearch' : 'direct',
-        postUrl: String(body.postUrl || '').trim()
-          .replace(/[?#].*$/, '')
-          .replace(/\/photo\/\d+$/, '')
-          .replace(/\/$/, ''),
+        postUrl: isFb
+          ? String(body.postUrl || '').trim()
+          : String(body.postUrl || '').trim()
+            .replace(/[?#].*$/, '')
+            .replace(/\/photo\/\d+$/, '')
+            .replace(/\/$/, ''),
+        author: isFb ? String(body.author || '').trim() : '',
+        text: isFb ? String(body.text || '').trim() : '',
         deviceConfigs,
         onlyAccounts,
         onlyAccountsByDevice,
