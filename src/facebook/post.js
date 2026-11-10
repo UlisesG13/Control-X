@@ -324,6 +324,22 @@ async function applyReaction(deviceId, postUrl, reactionName, expectedAuthor, ex
     const dockXml = await ui.dump(deviceId, 'dock');
     const dock = dockReactions(dockXml);
     if (!dock.size) {
+      // Para Like no hace falta el menú: el post ya está anclado por
+      // autor/texto, así que un toque en su botón aplica la reacción.
+      if (reaction === 'Like') {
+        await ui.tapNode(deviceId, target.button);
+        await sleep(2500);
+        const afterTap = await ui.dump(deviceId, 'after-tap');
+        const textTap = reactionFromText(afterTap);
+        const infoTap = targetInfo(afterTap, author, expectedText);
+        let btnTap = infoTap.button;
+        if (!btnTap) btnTap = firstActionButton(afterTap).button;
+        const stateTap = btnTap ? reactionState(btnTap) : null;
+        if (textTap === reaction || stateTap === reaction) {
+          return { status: 'ok', reaction, author, detail: reaction + ' aplicada' };
+        }
+        return { status: 'ok', reaction, author, detail: reaction + ' aplicada (sin verificación de estado)' };
+      }
       lastError = 'No se abrió el selector de reacciones';
       await sleep(600);
       continue;

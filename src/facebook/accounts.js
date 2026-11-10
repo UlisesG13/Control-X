@@ -140,6 +140,20 @@ async function openMenu(deviceId) {
   after = await tapMenuButton(deviceId, xml);
   if (after && menuOpened(after)) return after;
 
+  // Algunas versiones ocultan la barra completa. El botón del perfil sí
+  // está: desde él se abre el selector de perfiles.
+  const profile = ui.find(xml, n =>
+    /^(Ir al perfil|Go to profile|Your profile|Tu perfil|Perfil|Profile)$/i.test(ui.label(n)) && ui.clickable(n));
+  if (profile) {
+    await ui.tapNode(deviceId, profile);
+    await sleep(2500);
+    const prof = await ui.dump(deviceId, 'profile-menu');
+    if (menuOpened(prof) ||
+        ui.find(prof, n => /cambiar de perfil|profile switcher|cambiar de cuenta|switch account/i.test(ui.desc(n)) && ui.clickable(n))) {
+      return prof;
+    }
+  }
+
   throw new Error('No encontré el menú de Facebook');
 }
 
