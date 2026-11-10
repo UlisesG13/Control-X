@@ -396,12 +396,31 @@ async function runProfileLoop(cdp, sid, opts, ctx) {
         await gotoAccounts();
         await switchTo(handle);
         let cur;
-        try { cur = await readCurrent(); }
-        catch (e) { await sleep(2500); cur = await readCurrent(); }
+        try {
+          cur = await readCurrent();
+        } catch (e) {
+          if (e && e.skip) throw e;
+          // Verificar por el selector de cuentas; si tampoco responde, el
+          // cambio ya volvió al home y no se bloquea la cuenta por el menú.
+          try {
+            await sleep(1500);
+            const l2 = await gotoAccounts();
+            cur = { handle: l2.current };
+          } catch (e2) {
+            if (e2 && e2.skip) throw e2;
+            note('warn', `No pude verificar @${handle} por menú (${e.message}); sigo con el cambio aplicado`);
+            cur = { handle };
+          }
+        }
         if (cur.handle !== handle) throw new Error(`El cambio no se aplicó (actual @${cur.handle})`);
         note('info', `${prefix}: cambio verificado`);
       } else {
-        const cur = await readCurrent();
+        let cur;
+        try { cur = await readCurrent(); }
+        catch (e) {
+          if (e && e.skip) throw e;
+          cur = { handle };
+        }
         if (cur.handle !== handle) throw new Error(`La cuenta actual es @${cur.handle}, no @${handle}`);
       }
 

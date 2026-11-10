@@ -100,13 +100,29 @@ function ffFindUrlBox(xml) {
 
 // Toca la barra hasta que el árbol confirme que tiene el foco. Sin esto, el
 // texto puede acabar en el buscador de la página (x.com/explore) y repetirse.
+async function ffDismissSystemDialog(deviceId, xml) {
+  const x = xml || await ffDumpNoPromo(deviceId, 'sysdlg');
+  const dialog = /sms_short_code_confirm|desea enviar un mensaje|enviar un mensaje a|no responde|isn't responding|denegar|deny|permitir|allow/i.test(x);
+  if (!dialog) return false;
+  const cancel = ffFindNode(x, n =>
+    /^(Cancelar|Cancel|Denegar|Deny|Cerrar|Close|No)$/i.test((ffText(n) || ffDesc(n)).trim()));
+  if (cancel) {
+    const c = ffCenter(cancel);
+    if (c) { await ffTap(deviceId, c.x, c.y); await sleep(900); return true; }
+  }
+  await ffKey(deviceId, 4);
+  await sleep(900);
+  return true;
+}
+
 async function ffFocusUrl(deviceId) {
   for (let i = 0; i < 5; i++) {
     throwIfStopped();
     let xml = await ffDumpNoPromo(deviceId, 'navfocus');
     let box = ffFindUrlBox(xml);
     if (!box) {
-      // La barra puede estar oculta (pantalla completa o scroll): salir y reintentar.
+      // Un diálogo del sistema (SMS, permisos, ANR) tapa la barra.
+      if (await ffDismissSystemDialog(deviceId, xml)) continue;
       await ffKey(deviceId, 4);
       await sleep(900);
       continue;
@@ -219,6 +235,7 @@ async function ffWaitForBar(deviceId, timeoutMs) {
       continue;
     }
     if (ffFindUrlBox(xml)) return true;
+    if (await ffDismissSystemDialog(deviceId, xml)) continue;
     await sleep(800);
   }
   if (lastErr) throw lastErr;
@@ -331,5 +348,5 @@ module.exports = {
   ffAdb, ffDump, ffNodes, ffAttr, ffBounds, ffCenter, ffInside, ffText, ffDesc,
   ffIsPinned, ffFindNode, ffFindTimestamp, ffFindLike, ffPageUrl, ffFindUrlBox,
   ffFocusUrl, ffClearUrl, ffBarContains, ffTypeText, ffPromoClose, ffDumpNoPromo,
-  ffWaitForBar, ffNavigate, ffBringFront, ffTap, ffKey, ffIsLoginWall
+  ffWaitForBar, ffNavigate, ffBringFront, ffTap, ffKey, ffIsLoginWall, ffDismissSystemDialog
 };
