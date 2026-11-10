@@ -101,11 +101,16 @@ function ffFindUrlBox(xml) {
 // Toca la barra hasta que el árbol confirme que tiene el foco. Sin esto, el
 // texto puede acabar en el buscador de la página (x.com/explore) y repetirse.
 async function ffFocusUrl(deviceId) {
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 5; i++) {
     throwIfStopped();
     let xml = await ffDumpNoPromo(deviceId, 'navfocus');
     let box = ffFindUrlBox(xml);
-    if (!box) throw new Error('No encontré la barra de direcciones de Firefox');
+    if (!box) {
+      // La barra puede estar oculta (pantalla completa o scroll): salir y reintentar.
+      await ffKey(deviceId, 4);
+      await sleep(900);
+      continue;
+    }
     const c = ffCenter(box);
     if (!c) throw new Error('La barra de direcciones no tiene bounds');
     await ffTap(deviceId, c.x, c.y);
@@ -232,7 +237,14 @@ async function ffNavigate(deviceId, url) {
   await ffBringFront(deviceId);
   await sleepStop(700);
   if (!(await ffWaitForBar(deviceId, 15000))) {
-    throw new Error('No encontré la barra de direcciones de Firefox');
+    // Puede estar en pantalla completa: salir, volver a Firefox y reintentar.
+    await ffKey(deviceId, 4);
+    await sleep(1000);
+    await ffBringFront(deviceId);
+    await sleep(1200);
+    if (!(await ffWaitForBar(deviceId, 15000))) {
+      throw new Error('No encontré la barra de direcciones de Firefox');
+    }
   }
 
   // Hasta 3 intentos: si `input text` pierde un carácter, la barra no coincide

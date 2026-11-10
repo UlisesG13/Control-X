@@ -349,7 +349,17 @@ async function runProfileLoop(cdp, sid, opts, ctx) {
     }
     note('warn', `No cargó el feed de X (${e.message}); se intenta continuar con la cuenta actual`);
   }
-  const first = await readCurrent();
+  let first = null;
+  try {
+    first = await readCurrent();
+  } catch (e) {
+    if (e && e.skip) throw e;
+    // El menú de cuenta puede no abrirse en algunas versiones de X. El
+    // selector de cuentas ya se leyó y su primera entrada es la actual.
+    const fallback = list.current || list.handles[0];
+    note('warn', `No pude leer la cuenta actual (${e.message}); uso @${fallback}`);
+    first = { handle: fallback };
+  }
   const start = first.handle;
   let order;
   if (onlyAccounts.length) {
