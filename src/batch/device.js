@@ -167,6 +167,21 @@ async function doDevice(dev, action, slot, opts) {
       try { cdp = new Cdp(port); await cdp.open(2500); lastErr = null; break; }
       catch (e) { lastErr = e; cdp = null; await sleep(700); }
     }
+    if (!cdp) {
+      // Brave a veces no expone DevTools al primer arranque: reiniciarlo.
+      log('warn', `${tag} Brave no expuso DevTools; reiniciando Brave`, { deviceId: id, no });
+      try { await adbText(['-s', id, 'shell', 'am', 'force-stop', 'com.brave.browser']); } catch (e) {}
+      await sleep(1500);
+      try { await bringBraveFront(id); } catch (e) {}
+      await sleep(4500);
+      try { await ensureForward(id, port); } catch (e) {}
+      const end2 = Date.now() + 20000;
+      while (Date.now() < end2) {
+        throwIfStopped();
+        try { cdp = new Cdp(port); await cdp.open(2500); lastErr = null; break; }
+        catch (e) { lastErr = e; cdp = null; await sleep(700); }
+      }
+    }
     if (!cdp) throw new Error('Brave no expone DevTools' + (lastErr ? ' (' + lastErr.message + ')' : ''));
 
     setState('run', 'Buscando la pestaña de X…');

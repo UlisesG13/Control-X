@@ -24,7 +24,7 @@ async function ffTabCount(deviceId) {
     const nodes = ffNodes(xml);
     const toolbar = nodes.find(n => /Pesta(?:ñ|n)as no privadas abiertas:\s*\d+/i.test(ffDesc(n)));
     if (!toolbar) return null;
-    const m = ffDesc(toolbar).match(/abiertas:\s*(\d+)/i);
+    const m = (ffDesc(toolbar) || '').match(/abiertas:\s*(\d+)/i);
     return m ? Number(m[1]) : null;
   } catch (e) {
     return null;
@@ -153,11 +153,11 @@ function ffParseAccountsXml(xml) {
   const handles = [];
   let current = null;
   if (currentRow) {
-    const m = ffText(currentRow).match(/@([A-Za-z0-9_]+)/);
+    const m = (ffText(currentRow) || '').match(/@([A-Za-z0-9_]+)/);
     if (m) current = m[1];
   }
   for (const s of switches) {
-    const m = ffText(s).match(/@([A-Za-z0-9_]+)/);
+    const m = (ffText(s) || '').match(/@([A-Za-z0-9_]+)/);
     if (m && !handles.includes(m[1])) handles.push(m[1]);
   }
   if (current) handles.unshift(current);
@@ -243,3 +243,4 @@ module.exports = {
   ffTabCount, ffCloseExtraTabs, ffSuspensionFromXml, ffCheckSuspension,
   ffAccounts, ffSwitchTo
 };
+

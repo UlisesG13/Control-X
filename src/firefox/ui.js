@@ -15,10 +15,10 @@ let ffSeq = 0;
 async function ffDump(deviceId, tag, compressed = false) {
   const name = `ffx_${tag}_${++ffSeq}.xml`;
   let lastErr = null;
-  for (let i = 0; i < 2; i++) {
+  for (let i = 0; i < 3; i++) {
     try {
       const args = ['shell', 'uiautomator', 'dump'];
-      if (compressed) args.push('--compressed');
+      if (compressed || i >= 1) args.push('--compressed');
       args.push('/sdcard/' + name);
       await ffAdb(deviceId, args);
       const xml = await ffAdb(deviceId, ['shell', 'cat', '/sdcard/' + name]);
@@ -286,7 +286,7 @@ async function ffNavigate(deviceId, url) {
     if (!ffBarContains(pre, check)) {
       const b = ffFindUrlBox(pre);
       const t = b ? ((ffAttr(b, 'text') || '') + ' ' + (ffAttr(b, 'content-desc') || '')).trim() : '(sin barra)';
-      log('warn', `URL mal escrita, se reintenta: "${t}"`);
+      console.warn(`URL mal escrita, se reintenta: "${t}"`);
       continue;
     }
 
