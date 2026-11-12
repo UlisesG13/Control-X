@@ -137,42 +137,55 @@ async function ffEnsureAccounts(deviceId, tag) {
   }
 }
 
+function ffParseAccountsXml(xml) {
+  const nodes = ffNodes(xml);
+  const switches = nodes.filter(n => /^Switch to @[A-Za-z0-9_]+$/.test(ffText(n)));
+  const firstSwitchY = switches.length
+    ? Math.min(...switches.map(n => (ffBounds(n) || {}).y1 || Infinity))
+    : Infinity;
+  const currentRow = nodes.find(n => {
+    const b = ffBounds(n);
+    const t = ffText(n);
+    return b && b.y1 < firstSwitchY && b.y2 - b.y1 > 100 &&
+      /@[A-Za-z0-9_]+/.test(t) && !/^Switch to/.test(t);
+  });
+  if (!switches.length && !currentRow) return null;
+  const handles = [];
+  let current = null;
+  if (currentRow) {
+    const m = ffText(currentRow).match(/@([A-Za-z0-9_]+)/);
+    if (m) current = m[1];
+  }
+  for (const s of switches) {
+    const m = ffText(s).match(/@([A-Za-z0-9_]+)/);
+    if (m && !handles.includes(m[1])) handles.push(m[1]);
+  }
+  if (current) handles.unshift(current);
+  return { current, handles, switches };
+}
+
 // Lee la pagina de cuentas: la actual (sin boton Switch) va primera.
 async function ffAccounts(deviceId) {
   await ffEnsureAccounts(deviceId, 'accpre');
   let last = null;
-  // La lista puede tardar; se sondea con espera creciente y salida temprana.
   for (let i = 0; i < 15; i++) {
     throwIfStopped();
     if (i > 0) await sleepStop(Math.min(2500, 700 + i * 200));
     let xml;
     try { xml = await ffDumpNoPromo(deviceId, 'acc'); } catch (e) { last = e; continue; }
-    const nodes = ffNodes(xml);
-    const switches = nodes.filter(n => /^Switch to @[A-Za-z0-9_]+$/.test(ffText(n)));
-    const firstSwitchY = switches.length
-      ? Math.min(...switches.map(n => (ffBounds(n) || {}).y1 || Infinity))
-      : Infinity;
-    const currentRow = nodes.find(n => {
-      const b = ffBounds(n);
-      const t = ffText(n);
-      return b && b.y1 < firstSwitchY && b.y2 - b.y1 > 100 &&
-        /@[A-Za-z0-9_]+/.test(t) && !/^Switch to/.test(t);
-    });
-    if (switches.length || currentRow) {
-      const handles = [];
-      let current = null;
-      if (currentRow) {
-        const m = ffText(currentRow).match(/@([A-Za-z0-9_]+)/);
-        if (m) current = m[1];
-      }
-      for (const s of switches) {
-        const m = ffText(s).match(/@([A-Za-z0-9_]+)/);
-        if (m && !handles.includes(m[1])) handles.push(m[1]);
-      }
-      if (current) handles.unshift(current);
-      return { current, handles, switches };
-    }
+    const parsed = ffParseAccountsXml(xml);
+    if (parsed) return parsed;
   }
+
+  // Reintento completo: recargar la página de cuentas una vez.
+  try {
+    await ffNavigate(deviceId, ACCOUNTS_URL);
+    await sleep(2500);
+    const xml = await ffDumpNoPromo(deviceId, 'acc-retry');
+    const parsed = ffParseAccountsXml(xml);
+    if (parsed) return parsed;
+  } catch (e) { last = e; }
+
   try {
     if (ffIsLoginWall(await ffDumpNoPromo(deviceId, 'accwall'))) throw skipError('session');
   } catch (e) { if (e && e.skip) throw e; }
