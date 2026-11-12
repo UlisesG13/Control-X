@@ -4,7 +4,7 @@
 
 const {
   ffAdb, ffDump, ffDumpNoPromo, ffNodes, ffAttr, ffText, ffDesc, ffBounds,
-  ffCenter, ffFindNode, ffTap, ffKey, ffNavigate, ffIsLoginWall
+  ffCenter, ffFindNode, ffTap, ffKey, ffNavigate, ffIsLoginWall, ffDismissSystemDialog
 } = require('./ui');
 const { sleep } = require('../core/util');
 const { sleepStop, throwIfStopped, skipError } = require('../core/errors');
@@ -141,11 +141,10 @@ async function ffEnsureAccounts(deviceId, tag) {
 async function ffAccounts(deviceId) {
   await ffEnsureAccounts(deviceId, 'accpre');
   let last = null;
-  // X puede tardar 30 s o más en pintar la lista (visto en #8): se espera
-  // hasta 45 s en vez de 14 s.
-  for (let i = 0; i < 30; i++) {
+  // La lista puede tardar; se sondea con espera creciente y salida temprana.
+  for (let i = 0; i < 15; i++) {
     throwIfStopped();
-    await sleepStop(1500);
+    if (i > 0) await sleepStop(Math.min(2500, 700 + i * 200));
     let xml;
     try { xml = await ffDumpNoPromo(deviceId, 'acc'); } catch (e) { last = e; continue; }
     const nodes = ffNodes(xml);
@@ -183,10 +182,10 @@ async function ffAccounts(deviceId) {
 async function ffSwitchTo(deviceId, handle) {
   await ffEnsureAccounts(deviceId, 'swpre');
   let row = null;
-  // Misma espera ampliada que ffAccounts (X lento en algunos equipos).
-  for (let i = 0; i < 30 && !row; i++) {
+  // Sondeo corto con scroll: la cuenta puede estar debajo del pliegue.
+  for (let i = 0; i < 12 && !row; i++) {
     throwIfStopped();
-    await sleepStop(1500);
+    if (i > 0) await sleepStop(800 + Math.min(1200, i * 100));
     const xml = await ffDumpNoPromo(deviceId, 'sw');
     row = ffFindNode(xml, n => ffText(n) === 'Switch to @' + handle);
     if (!row) {
@@ -197,6 +196,10 @@ async function ffSwitchTo(deviceId, handle) {
           new RegExp('@' + handle + '\\b').test(t) && !/^Switch to/.test(t);
       });
       if (cur) return { already: true, current: handle };
+      if (i % 3 === 2) {
+        await ffAdb(deviceId, ['shell', 'input', 'swipe', '540', '1500', '540', '800', '450']);
+        await sleep(400);
+      }
     }
   }
   if (!row) {
@@ -208,7 +211,9 @@ async function ffSwitchTo(deviceId, handle) {
 
   const c = ffCenter(row);
   await ffTap(deviceId, c.x, c.y);
-  await sleep(8000);
+  await sleep(6500);
+  await ffDismissSystemDialog(deviceId);
+  await sleep(1000);
 
   // Verificar por la propia pagina de cuentas (la actual va primera).
   for (let i = 0; i < 2; i++) {

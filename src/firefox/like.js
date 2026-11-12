@@ -4,7 +4,7 @@
 
 const {
   ffAdb, ffDump, ffDumpNoPromo, ffNavigate, ffPageUrl, ffFindNode, ffFindTimestamp,
-  ffFindLike, ffIsPinned, ffKey, ffTap, ffCenter, ffBounds, ffText, ffDesc
+  ffFindLike, ffIsPinned, ffKey, ffTap, ffCenter, ffBounds, ffText, ffDesc, ffNodes
 } = require('./ui');
 const { ffCheckSuspension } = require('./accounts');
 const { adb } = require('../core/adb');
@@ -258,83 +258,160 @@ function ffPinkLike(buf) {
 
 // Sube al principio de la página (la recarga puede conservar el scroll).
 async function ffScrollTop(deviceId) {
-  for (let i = 0; i < 35; i++) {
-    throwIfStopped();
+  // Volver arriba con pocos gestos amplios, no con 35 teclas seguidas.
+  for (let i = 0; i < 6; i++) {
+    await ffAdb(deviceId, ['shell', 'input', 'swipe', '540', '700', '540', '1800', '450']);
+    await sleepStop(300 + Math.floor(Math.random() * 400));
+  }
+  for (let i = 0; i < 3; i++) {
     await ffKey(deviceId, 19);
-    await sleep(120);
+    await sleep(150);
   }
 }
 
+function ffLikeCount(xml) {
+  const t = ffNodes(xml).map(n => ffText(n)).join('\n');
+  const m = /([\d.,]+)\s+repl(?:y|ies),.*?([\d.,]+)\s+reposts?,.*?([\d.,]+)\s+likes?/i.exec(t)
+    || /([\d.,]+)\s+respuestas?,.*?([\d.,]+)\s+reposts?,.*?([\d.,]+)\s+(?:me gusta|likes?)/i.exec(t);
+  return m ? Number(m[3].replace(/[.,]/g, '')) : null;
+}
+
 // Baja desde la posición actual buscando el corazón rosa. Solo lectura.
+async function ffLikedA11y(deviceId, tag) {
+  try {
+    const xml = await ffDump(deviceId, tag || 'likea11y');
+    const like = ffFindLike(xml);
+    return !!(like && /Liked$/.test((ffAttr(like, 'text') || '').trim()));
+  } catch (e) {
+    return false;
+  }
+}
+
 async function ffFindPinkLike(deviceId, maxSteps) {
-  for (let i = 0; i < (maxSteps || 38); i++) {
+  // Acotado: no más de 12 pasos. Alterna swipe/tecla, pausas variables y
+  // algún retroceso para no dejar un patrón mecánico.
+  const limit = Math.min(maxSteps || 10, 12);
+  for (let i = 0; i < limit; i++) {
     throwIfStopped();
-    let pink = 0;
-    try {
-      pink = ffPinkLike(await ffScreenshot(deviceId));
-    } catch (e) {
-      // Un cuadro perdido no debe tumbar la cuenta: se sigue bajando.
-      await sleep(700);
-      continue;
+    if (i % 2 === 0) {
+      let pink = 0;
+      try {
+        pink = ffPinkLike(await ffScreenshot(deviceId));
+      } catch (e) {
+        // Un cuadro perdido no debe tumbar la cuenta.
+        await sleep(700);
+        continue;
+      }
+      if (pink >= 150) return { liked: true, pink };
     }
-    if (pink >= 150) return { liked: true, pink };
-    await ffKey(deviceId, 20);
-    await sleepStop(450 + Math.floor(Math.random() * 300));
+    if (i < limit - 1) {
+      if (Math.random() < 0.15) {
+        await ffKey(deviceId, 19); // un poco arriba
+        await sleepStop(400 + Math.floor(Math.random() * 500));
+      }
+      if (Math.random() < 0.6) {
+        await ffAdb(deviceId, ['shell', 'input', 'swipe', '540', '1500', '540', '850', '500']);
+      } else {
+        await ffKey(deviceId, 20);
+      }
+      await sleepStop(900 + Math.floor(Math.random() * 1300));
+    }
   }
   return { liked: false, pink: 0 };
 }
 
-async function ffLikePostVisual(deviceId, postUrl) {
-  // 1) Abrir la publicación y comprobar suspensión.
-  await ffNavigate(deviceId, postUrl);
-  await sleepStop(7000);
-  let sus = await ffCheckSuspension(deviceId, 'post_sus');
-  if (sus) throw skipError(sus.kind);
-
-  // 2) ¿Ya tiene Like? Vía rápida: 16 pasos (la barra de estos posts aparece
-  // antes). Si no aparece, se hace la comprobación larga más abajo.
-  await ffScrollTop(deviceId);
-  let st = await ffFindPinkLike(deviceId, 16);
-  if (st.liked) return { already: true, before: `corazón rosa (${st.pink} px)`, url: postUrl };
-
-  // 3) Dar Like con el atajo de teclado de X. Funciona sin tocar la
-  // pantalla, así que no se pulsa un enlace por error. El atajo alterna,
-  // por eso antes se comprobó que NO hubiera Like. Se sube al principio
-  // para que el post enfocado sea el principal, no una respuesta.
-  throwIfStopped();
-  await ffScrollTop(deviceId);
-  await sleep(800 + Math.floor(Math.random() * 1600));
-  await ffAdb(deviceId, ['shell', 'input', 'text', 'l']);
-  await sleep(2200);
-  sus = await ffCheckSuspension(deviceId, 'post_sus1');
-  if (sus) throw skipError(sus.kind);
-
-  // 4) Verificación rápida: ya estamos arriba; el corazón debe estar rosa.
-  st = await ffFindPinkLike(deviceId, 16);
-  if (st.liked) return { already: false, after: `corazón rosa (${st.pink} px)`, url: postUrl };
-
-  // 5) Respaldo para posts largos: recargar y buscar más abajo.
-  await ffNavigate(deviceId, postUrl);
-  await sleepStop(5000);
-  await ffScrollTop(deviceId);
-  st = await ffFindPinkLike(deviceId, 34);
-  if (st.liked) return { already: false, after: `corazón rosa (${st.pink} px)`, url: postUrl };
-
-  sus = await ffCheckSuspension(deviceId, 'post_sus_fin');
-  if (sus) throw skipError(sus.kind);
-  // Verificación no visual: el árbol de accesibilidad puede confirmar el Like
-  // aunque la captura del corazón falle.
-  try {
-    const xml = await ffDump(deviceId, 'post_final');
-    const like = ffFindLike(xml);
-    if (like && /Liked$/.test(ffAttr(like, 'text') || '')) {
-      return { already: false, after: 'Liked', url: postUrl };
+async function ffFindHeart(deviceId, maxSteps) {
+  const limit = Math.min(maxSteps || 16, 20);
+  for (let i = 0; i < limit; i++) {
+    throwIfStopped();
+    let st = null;
+    try { st = ffHeartState(await ffScreenshot(deviceId)); } catch (e) { await sleep(700); }
+    if (st && st.found) return st;
+    if (i < limit - 1) {
+      if (Math.random() < 0.15) {
+        await ffKey(deviceId, 19);
+        await sleepStop(400 + Math.floor(Math.random() * 500));
+      }
+      if (Math.random() < 0.6) {
+        await ffAdb(deviceId, ['shell', 'input', 'swipe', '540', '1500', '540', '850', '500']);
+      } else {
+        await ffKey(deviceId, 20);
+      }
+      await sleepStop(900 + Math.floor(Math.random() * 1300));
     }
-  } catch (e) { /* se informa el fallo original */ }
+  }
+  return { found: false, liked: false, pink: 0, x: 0, y: 0 };
+}
+
+async function ffLikePostVisual(deviceId, postUrl) {
+  const open = async () => {
+    await ffNavigate(deviceId, postUrl);
+    await sleepStop(7000);
+    const sus = await ffCheckSuspension(deviceId, 'post_sus');
+    if (sus) throw skipError(sus.kind);
+    await ffScrollTop(deviceId);
+  };
+
+  await open();
+  let xml = await ffDump(deviceId, 'post_before');
+  if (await ffLikedA11y(deviceId, 'likea11y_pre')) {
+    return { already: true, before: 'Liked (accesibilidad)', url: postUrl };
+  }
+  const before = ffLikeCount(xml);
+
+  // Atajo 'l' de X; se verifica por el contador de Likes.
+  await ffAdb(deviceId, ['shell', 'input', 'text', 'l']);
+  await sleepStop(2500);
+  const sus2 = await ffCheckSuspension(deviceId, 'post_sus1');
+  if (sus2) throw skipError(sus2.kind);
+  xml = await ffDump(deviceId, 'post_after');
+  let after = ffLikeCount(xml);
+
+  if (before != null && after != null) {
+    if (after === before + 1) {
+      return { already: false, after: `likes ${before}->${after}`, url: postUrl };
+    }
+    if (after === before - 1) {
+      // Ya tenía Like y el atajo lo quitó: se restaura.
+      await ffAdb(deviceId, ['shell', 'input', 'text', 'l']);
+      await sleepStop(2000);
+      return { already: true, before: `likes ${before}`, url: postUrl };
+    }
+  }
+
+  // El contador puede tardar en refrescar.
+  await sleep(1500);
+  xml = await ffDump(deviceId, 'post_after2');
+  after = ffLikeCount(xml);
+  if (before != null && after === before + 1) {
+    return { already: false, after: `likes ${before}->${after}`, url: postUrl };
+  }
+  if (await ffLikedA11y(deviceId, 'likea11y_post')) {
+    return { already: false, after: 'Liked (accesibilidad)', url: postUrl };
+  }
+
+  // Respaldo: localizar el corazón y tocarlo.
+  let h = await ffFindHeart(deviceId, 10);
+  if (h.found && !h.liked) {
+    await ffTap(deviceId, h.x, h.y);
+    await sleepStop(2200);
+    if (await ffLikedA11y(deviceId, 'likea11y_aftertap')) {
+      return { already: false, after: 'Liked (accesibilidad)', url: postUrl };
+    }
+    h = await ffFindHeart(deviceId, 6);
+    if (h.found && h.liked) {
+      return { already: false, after: `corazón rosa (${h.pink} px)`, url: postUrl };
+    }
+    const late = ffLikeCount(await ffDump(deviceId, 'post_after3'));
+    if (before != null && late === before + 1) {
+      return { already: false, after: `likes ${before}->${late}`, url: postUrl };
+    }
+  }
   throw new Error('No pude confirmar el Like en Firefox');
 }
 
 module.exports = {
   ffOpenLatestPost, ffLikePost, ffScreenshot, ffHeartState, ffOpenPostPage,
-  ffPinkLike, ffScrollTop, ffFindPinkLike, ffLikePostVisual
+  ffPinkLike, ffScrollTop, ffFindPinkLike, ffFindHeart, ffLikeCount, ffLikedA11y,
+  ffLikePostVisual
 };

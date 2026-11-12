@@ -370,7 +370,13 @@ async function runProfileLoop(cdp, sid, opts, ctx) {
     note('info', `Solo cuentas indicadas: ${order.map(h => '@' + h).join(', ')}`);
   } else {
     const limit = maxAccounts > 0 ? maxAccounts : list.handles.length;
-    order = [start, ...list.handles.filter(h => h !== start)].slice(0, limit);
+    // Orden aleatorio (la cuenta inicial se mantiene primera para volver).
+    const rest = list.handles.filter(h => h !== start);
+    for (let i = rest.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [rest[i], rest[j]] = [rest[j], rest[i]];
+    }
+    order = [start, ...rest].slice(0, limit);
   }
   note('info', `Cuenta inicial @${start}. Orden: ${order.map(h => '@' + h).join(' → ')}`);
   if (!onlyAccounts.length && maxAccounts > 0 && order.length < maxAccounts) {
@@ -511,8 +517,8 @@ async function runProfileLoop(cdp, sid, opts, ctx) {
         }
       }
 
-      state(`${prefix}: volviendo al feed…`);
-      await gotoHome();
+      await sleepStop(600 + Math.floor(Math.random() * 700));
+      state(`${prefix}: Like registrado.`);
       ok++;
     } catch (e) {
       if (e && e.stopped) {

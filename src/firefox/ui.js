@@ -151,12 +151,17 @@ async function ffClearUrl(deviceId) {
     }
     xml = await ffDumpNoPromo(deviceId, 'navclear2');
     const box = ffFindUrlBox(xml);
-    const text = ((ffAttr(box, 'text') || '') + ' ' + (ffAttr(box, 'content-desc') || '')).trim();
-    if (!text || /buscar|search|ingresar|direcci/i.test(text)) return;
-    // Sin botón "Limpiar": se borra con DEL.
-    for (let k = 0; k < 40; k++) {
+    const raw = (ffAttr(box, 'text') || '').trim();
+    const desc = (ffAttr(box, 'content-desc') || '').trim();
+    // El placeholder "Buscar o ingresar dirección" va en content-desc:
+    // no debe confundirse con una barra vacía si text aún tiene la URL.
+    const placeholder = !raw && /buscar|search|ingresar|direcci/i.test(desc);
+    if (!raw || placeholder) return;
+    // Sin botón "Limpiar": mover al final y borrar.
+    await ffAdb(deviceId, ['shell', 'input', 'keyevent', '123']);
+    for (let k = 0; k < 60; k++) {
       await ffAdb(deviceId, ['shell', 'input', 'keyevent', '67']);
-      await sleep(40);
+      await sleep(30);
     }
   }
   throw new Error('No pude vaciar la barra de direcciones de Firefox');
