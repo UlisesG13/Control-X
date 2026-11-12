@@ -170,7 +170,21 @@ async function doDevice(dev, action, slot, opts) {
     if (!cdp) throw new Error('Brave no expone DevTools' + (lastErr ? ' (' + lastErr.message + ')' : ''));
 
     setState('run', 'Buscando la pestaña de X…');
-    const pg = await ensureXPage(cdp, id);
+    let pg;
+    try {
+      pg = await ensureXPage(cdp, id);
+    } catch (e) {
+      if (!/TabModelList/i.test(e.message)) throw e;
+      log('warn', `${tag} Brave sin TabModelList; reiniciando Brave`, { deviceId: id, no });
+      try { await adbText(['-s', id, 'shell', 'am', 'force-stop', 'com.brave.browser']); } catch (x) {}
+      await sleep(2000);
+      try { await bringBraveFront(id); } catch (x) {}
+      await sleep(4000);
+      try { cdp.close(); } catch (x) {}
+      cdp = new Cdp(port);
+      await cdp.open(2500);
+      pg = await ensureXPage(cdp, id);
+    }
     const sid = pg.sessionId;
     if (pg.created) {
       log('info', `${tag} No había pestaña de X: creada por CDP (queda una al final del lote)`,
