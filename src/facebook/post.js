@@ -273,7 +273,7 @@ async function openPost(deviceId, url, expectedAuthor, expectedText) {
   await ui.dismissSystemDialog(deviceId);
   await dismissOverlays(deviceId);
   await ui.launchUrl(deviceId, url);
-  await sleep(9000);
+  await sleep(11000);
   await ui.dismissSystemDialog(deviceId);
 
   let xml = await ui.dump(deviceId, 'post');
@@ -284,10 +284,8 @@ async function openPost(deviceId, url, expectedAuthor, expectedText) {
   if (immersive) return immersive;
 
   await ui.closeImmersive(deviceId);
-  await ui.forceStop(deviceId);
-  await sleep(800);
   await ui.launchUrl(deviceId, url);
-  await sleep(10000);
+  await sleep(9000);
   await ui.dismissSystemDialog(deviceId);
   xml = await ui.dump(deviceId, 'post2');
   target = pickTarget(xml, expectedAuthor, expectedText);
