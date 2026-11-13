@@ -121,6 +121,7 @@ function targetInfo(xml, expectedAuthor, expectedText) {
   }
 
   // 2) Sin texto: por autor o, si no hay autor, el primer botón.
+  const authorSeen = !!wantAuthor && list.some(n => plain(ui.label(n)).includes(wantAuthor));
   let author = '';
   let firstButton = null;
   let firstAuthor = '';
@@ -130,16 +131,16 @@ function targetInfo(xml, expectedAuthor, expectedText) {
     if (a) author = a;
     if (isReactionButton(n)) {
       if (!firstButton) { firstButton = n; firstAuthor = author; }
-      if (!wantAuthor || plain(author) === wantAuthor) {
-        return { button: n, author, first: firstButton, firstAuthor };
+      if (!wantAuthor || plain(author) === wantAuthor || (authorSeen && !author)) {
+        return { button: n, author: author || (authorSeen ? String(expectedAuthor || '') : ''), first: firstButton, firstAuthor };
       }
     }
     if (isCommentButton(n)) {
       const left = buttonLeftOfComment(list, i);
       if (left) {
         if (!firstButton) { firstButton = left; firstAuthor = author; }
-        if (!wantAuthor || plain(author) === wantAuthor) {
-          return { button: left, author, first: firstButton, firstAuthor, unlabeled: true };
+        if (!wantAuthor || plain(author) === wantAuthor || (authorSeen && !author)) {
+          return { button: left, author: author || (authorSeen ? String(expectedAuthor || '') : ''), first: firstButton, firstAuthor, unlabeled: true };
         }
       }
     }
@@ -242,14 +243,19 @@ async function dismissOverlays(deviceId) {
 
 async function revealImmersiveBar(deviceId, xml, expectedAuthor, expectedText) {
   const fg = await ui.foreground(deviceId);
-  if (!/ImmersiveActivity/i.test(fg.activity)) return null;
+  if (!/ImmersiveActivity|MediaGallery/i.test(fg.activity)) return null;
   const dim = displaySize(xml) || await ui.screenSize(deviceId);
-  // En el visor inmersivo la barra de acciones queda oculta; un
-  // desplazamiento corto la muestra sin cerrar la publicación.
-  await ui.swipe(deviceId, dim.w / 2, dim.h * 0.68, dim.w / 2, dim.h * 0.50, 700);
-  await sleep(1600);
-  const after = await ui.dump(deviceId, 'post-immersive');
-  const t = pickTarget(after, expectedAuthor, expectedText);
+  // Un toque muestra los controles sin cambiar de foto/Reel.
+  await ui.tap(deviceId, dim.w / 2, dim.h * 0.5);
+  await sleep(1500);
+  let after = await ui.dump(deviceId, 'post-immersive');
+  let t = pickTarget(after, expectedAuthor, expectedText);
+  if (t.button) return { xml: after, target: t };
+  // Si sigue oculta, un desplazamiento corto.
+  await ui.swipe(deviceId, dim.w / 2, dim.h * 0.68, dim.w / 2, dim.h * 0.56, 700);
+  await sleep(1400);
+  after = await ui.dump(deviceId, 'post-immersive2');
+  t = pickTarget(after, expectedAuthor, expectedText);
   return t.button ? { xml: after, target: t } : null;
 }
 
