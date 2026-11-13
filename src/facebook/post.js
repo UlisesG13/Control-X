@@ -245,18 +245,28 @@ async function revealImmersiveBar(deviceId, xml, expectedAuthor, expectedText) {
   const fg = await ui.foreground(deviceId);
   if (!/ImmersiveActivity|MediaGallery/i.test(fg.activity)) return null;
   const dim = displaySize(xml) || await ui.screenSize(deviceId);
-  // Un toque muestra los controles sin cambiar de foto/Reel.
+  const gallery = /MediaGallery/i.test(fg.activity);
+
+  if (gallery) {
+    // En el álbum, tocar muestra u oculta controles. Nunca deslizar:
+    // el swipe cambia de foto o cierra la galería.
+    for (let i = 0; i < 4; i++) {
+      await ui.tap(deviceId, dim.w / 2, dim.h * 0.5);
+      await sleep(1400);
+      const after = await ui.dump(deviceId, 'post-immersive' + i);
+      const t = pickTarget(after, expectedAuthor, expectedText);
+      if (t.button) return { xml: after, target: t };
+    }
+    return null;
+  }
+
+  // Reel/visor: un toque muestra controles sin cambiar de Reel.
   await ui.tap(deviceId, dim.w / 2, dim.h * 0.5);
   await sleep(1500);
   let after = await ui.dump(deviceId, 'post-immersive');
   let t = pickTarget(after, expectedAuthor, expectedText);
   if (t.button) return { xml: after, target: t };
-  // Si sigue oculta, un desplazamiento corto.
-  await ui.swipe(deviceId, dim.w / 2, dim.h * 0.68, dim.w / 2, dim.h * 0.56, 700);
-  await sleep(1400);
-  after = await ui.dump(deviceId, 'post-immersive2');
-  t = pickTarget(after, expectedAuthor, expectedText);
-  return t.button ? { xml: after, target: t } : null;
+  return null;
 }
 
 async function openPost(deviceId, url, expectedAuthor, expectedText) {
