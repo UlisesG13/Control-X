@@ -53,8 +53,14 @@ function isCommentButton(node) {
 function reactionState(node) {
   const d = ui.desc(node);
   const m = REACTION_RE.exec(d);
-  if (!m) return null;
-  if (/button,\s*pressed/i.test(d)) return m[1];
+  if (m && /button,\s*pressed/i.test(d)) return m[1];
+  const es = /Botón\s+"?(Me gusta|Me encanta|Me importa|Me divierte|Me asombra|Me entristece|Me enoja)"?[,.]?\s*presionado/i.exec(d);
+  if (es) {
+    const key = plain(es[1]);
+    for (const [k, v] of Object.entries(ES_LABEL)) {
+      if (plain(v) === key) return k;
+    }
+  }
   return null;
 }
 
