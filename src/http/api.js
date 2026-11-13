@@ -199,7 +199,7 @@ async function handler(req, res, panel) {
         pace: normalizePace(body.pace)
       };
       if (isFb) {
-        const FB_URL = /^https?:\/\/(www\.|m\.)?(facebook\.com\/(share\/p\/[A-Za-z0-9]+\/?|[A-Za-z0-9_.-]+\/posts\/\d+|story\.php\?[^\s]+|permalink\.php\?[^\s]+)|fb\.watch\/[A-Za-z0-9_-]+)/i;
+        const FB_URL = /^https?:\/\/(www\.|m\.)?(facebook\.com\/(share\/(?:(?:p|r)\/)?[A-Za-z0-9]+\/?|[A-Za-z0-9_.-]+\/posts\/\d+|story\.php\?[^\s]+|permalink\.php\?[^\s]+)|fb\.watch\/[A-Za-z0-9_-]+)/i;
         if (!opts.postUrl || !FB_URL.test(opts.postUrl)) {
           return json(res, 400, { ok: false, error: 'URL de Facebook no válida' });
         }
