@@ -157,6 +157,9 @@ function resolveDeviceCfg(dev, opts) {
   const legacy = hasPanelCfg ? {} : {
     platform: opts && opts.platform,
     browser: opts && opts.browser,
+    browsers: opts && (Array.isArray(opts.browsers) && opts.browsers.length
+      ? opts.browsers.slice()
+      : (opts.browser ? [opts.browser] : undefined)),
     maxAccounts: opts && opts.maxAccounts,
     profile: opts && opts.profile,
     navMode: opts && opts.navMode
