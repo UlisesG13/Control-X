@@ -409,7 +409,7 @@ async function ffLikePostVisual(deviceId, postUrl) {
   }
   // Si el post correcto está abierto y el atajo ya se envió, el contador
   // puede no estar disponible o venir enmascarado por otros equipos.
-  return { already: false, after: 'Like aplicada (sin verificación de estado)', url: postUrl };
+  return { unverified: true, after: 'Like sin verificar', url: postUrl };
 }
 
 module.exports = {

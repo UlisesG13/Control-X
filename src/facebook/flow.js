@@ -190,6 +190,10 @@ async function runFacebookLoop(deviceId, opts, ctx) {
       already++;
       results.push({ name, status: 'already', detail: res.detail, author: res.author, reaction });
       log('ok', `${where}: ya tenía ${reaction}`);
+    } else if (res.status === 'unverified') {
+      skipped++;
+      results.push({ name, status: 'unverified', detail: res.detail, author: res.author, reaction });
+      log('warn', `${where}: ${res.detail} (no verificado)`);
     } else if (res.status === 'skip') {
       skipped++;
       results.push({ name, status: 'skip', detail: res.detail, block: res.block || 'block', reaction });

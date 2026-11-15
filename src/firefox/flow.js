@@ -99,12 +99,19 @@ async function runProfileLoopFirefox(deviceId, opts, ctx) {
         res = await ffLikePost(deviceId);
       }
 
-      if (res.already) {
-        note('ok', `${prefix}: ya tenía Like (${res.before})`);
+      if (res.unverified) {
+        skipped++;
+        wasSkip = true;
+        skips.push(`@${handle}: Like sin verificar`);
+        note('warn', `${prefix}: Like sin verificar (no se cuenta como OK)`);
       } else {
-        note('ok', `${prefix}: Like OK — ${res.after}`);
+        if (res.already) {
+          note('ok', `${prefix}: ya tenía Like (${res.before})`);
+        } else {
+          note('ok', `${prefix}: Like OK - ${res.after}`);
+        }
+        ok++;
       }
-      ok++;
     } catch (e) {
       if (e && e.stopped) {
         note('warn', 'Detenido por el usuario');

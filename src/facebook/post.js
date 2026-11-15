@@ -358,7 +358,7 @@ async function applyReaction(deviceId, postUrl, reactionName, expectedAuthor, ex
         if (textTap === reaction || stateTap === reaction) {
           return { status: 'ok', reaction, author, detail: reaction + ' aplicada' };
         }
-        return { status: 'ok', reaction, author, detail: reaction + ' aplicada (sin verificación de estado)' };
+        return { status: 'unverified', reaction, author, detail: reaction + ' aplicada (sin verificación de estado)' };
       }
       lastError = 'No se abrió el selector de reacciones';
       await sleep(600);
@@ -387,7 +387,7 @@ async function applyReaction(deviceId, postUrl, reactionName, expectedAuthor, ex
     }
     if (!nowState && nowButton) {
       // Interfaz en español: el botón no expone estado; se aplicó la reacción.
-      return { status: 'ok', reaction, author, detail: `${reaction} aplicada (sin verificación de estado)` };
+      return { status: 'unverified', reaction, author, detail: `${reaction} aplicada (sin verificación de estado)` };
     }
     lastError = 'No se pudo verificar la reacción';
     target.button = nowButton || target.button;
