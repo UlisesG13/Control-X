@@ -273,7 +273,12 @@ function ffLikeCount(xml) {
   const t = ffNodes(xml).map(n => ffText(n)).join('\n');
   const m = /([\d.,]+)\s+repl(?:y|ies),.*?([\d.,]+)\s+reposts?,.*?([\d.,]+)\s+likes?/i.exec(t)
     || /([\d.,]+)\s+respuestas?,.*?([\d.,]+)\s+reposts?,.*?([\d.,]+)\s+(?:me gusta|likes?)/i.exec(t);
-  return m ? Number(m[3].replace(/[.,]/g, '')) : null;
+  if (m) return Number(m[3].replace(/[.,]/g, ''));
+  // Respaldo: buscar "N likes" / "N me gusta" en cualquier nodo.
+  const all = [...t.matchAll(/([\d.,]+)\s+(?:likes?|me gusta)/gi)]
+    .map(x => Number(x[1].replace(/[.,]/g, '')))
+    .filter(n => Number.isFinite(n) && n >= 0);
+  return all.length ? Math.max(...all) : null;
 }
 
 // Baja desde la posición actual buscando el corazón rosa. Solo lectura.
