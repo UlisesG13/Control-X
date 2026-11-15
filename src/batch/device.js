@@ -317,11 +317,14 @@ async function doDevice(dev, action, slot, opts) {
     log('err', `${tag} ${e.message}`, { deviceId: id, no });
     return { ok: false, fail: 1, skipped: 0, okCount: 0, error: e.message, summary: e.message };
   } finally {
-    if (portraitGuard) clearInterval(portraitGuard);
-    try { await forcePortrait(id); } catch (e) {}
-    if (cdp) cdp.close();
-    if (forwardDone) await removeForward(id, port);
-    releaseSlot(id);
+    try {
+      if (portraitGuard) clearInterval(portraitGuard);
+      try { await forcePortrait(id); } catch (e) {}
+      if (cdp) cdp.close();
+      if (forwardDone) await removeForward(id, port);
+    } finally {
+      releaseSlot(id);
+    }
   }
 }
 

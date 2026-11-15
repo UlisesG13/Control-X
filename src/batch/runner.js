@@ -2,7 +2,7 @@
 
 // Lote: cola de dispositivos, concurrencia, slots y resumen.
 
-const { state, acquireSlot } = require('../core/state');
+const { state, acquireSlot, resetSlots } = require('../core/state');
 const { log, broadcast } = require('../core/logger');
 const { sleepStop } = require('../core/errors');
 const { sleep } = require('../core/util');
@@ -15,6 +15,12 @@ const { getWsapi, getDevicesConfig, setDevicesConfig } = require('../core/appsta
 const { doDevice, combineDeviceResults } = require('./device');
 async function runBatch(action, deviceIds, concurrency, opts) {
   if (state.running) throw new Error('Ya hay una tarea en curso');
+  // Lock atómico: se toma antes de cualquier await para que dos peticiones
+  // simultáneas no arranquen dos lotes y agoten los slots.
+  state.running = true;
+  state.paused = false;
+  state.stop = false;
+  resetSlots();
 
   // Mejora 2: devices.json se relee en cada lote.
   setDevicesConfig(loadDevicesConfig());
@@ -30,12 +36,10 @@ async function runBatch(action, deviceIds, concurrency, opts) {
     devices = all.filter(d => set.has(d.deviceId));
     if (!devices.length) throw new Error('No se encontró ninguno de los dispositivos indicados');
   } catch (e) {
+    state.running = false;
     throw new Error(e.message);
   }
 
-  state.running = true;
-  state.paused = false;
-  state.stop = false;
   state.total = devices.length;
   state.done = 0;
   state.ok = 0;

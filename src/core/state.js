@@ -36,4 +36,12 @@ function releaseSlot(deviceId) {
   freeSlots.sort((a, b) => a - b);
 }
 
-module.exports = { state, freeSlots, acquireSlot, releaseSlot };
+// Recupera todos los slots al iniciar un lote (por si un cierre brusco
+// dejó alguno retenido).
+function resetSlots() {
+  freeSlots.length = 0;
+  for (let i = 0; i < MAX_SLOTS; i++) freeSlots.push(i);
+  slotOwner.clear();
+}
+
+module.exports = { state, freeSlots, acquireSlot, releaseSlot, resetSlots };
