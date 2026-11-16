@@ -1,4 +1,4 @@
-node_modules/
+﻿node_modules/
 *.log
 agent.conf
 .env
@@ -11,3 +11,5 @@ agent.conf
 history.json
 Thumbs.db
 desktop.ini
+queue.db
+
