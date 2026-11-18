@@ -113,6 +113,8 @@
     queueIndex: 0,
     queueStopped: false,
     queueTotals: { ok: 0, skip: 0, fail: 0 },
+    activeJob: null,
+    restoredQueue: false,
     currentJobLabel: '',
     runStartedAt: 0,
     timerId: null,
@@ -1144,6 +1146,8 @@
     S.queueIndex = 0;
     S.queueStopped = false;
     S.queueTotals = { ok: 0, skip: 0, fail: 0 };
+    S.activeJob = null;
+    saveQueueState();
     S.lastErrorDevices = [];
     S.lastRun = null;
     S.rateSamples = [];
@@ -1203,9 +1207,120 @@
     beginJobs(jobs);
   }
 
+  // ------------------------------------------------------- estado de la cola
+  function saveQueueState() {
+    if (!S.queueJobs.length) return;
+    store.set('queueState', {
+      at: Date.now(),
+      index: S.queueIndex,
+      totals: { ...S.queueTotals },
+      jobs: S.queueJobs.map(j => ({ url: j.url, profile: j.profile }))
+    });
+  }
+
+  function clearQueueState() {
+    try { localStorage.removeItem(STORE + 'queueState'); } catch (e) { /* sin almacenamiento */ }
+  }
+
+  // Si se recarga el panel a mitad de la cola, devuelve las publicaciones
+  // pendientes al cuadro de la cola para poder continuar sin volver a pegar.
+  function restoreQueue() {
+    if (S.restoredQueue) return;
+    S.restoredQueue = true;
+    const st = store.get('queueState', null);
+    if (!st || !Array.isArray(st.jobs) || !st.jobs.length) return;
+    if (Date.now() - Number(st.at || 0) > 12 * 3600 * 1000) { clearQueueState(); return; }
+    const pending = st.jobs.slice(Number(st.index || 0))
+      .map(j => j.url).filter(Boolean);
+    if (!pending.length) { clearQueueState(); return; }
+    const main = normalizeUrl(UI.postUrl.value);
+    const mainUrl = main.ok ? main.url : UI.postUrl.value.trim();
+    const current = String(UI.queueText.value || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    const missing = pending.filter(u => !current.includes(u) && u !== mainUrl);
+    if (!missing.length) return;
+    UI.queueText.value = [...current, ...missing].join('\n');
+    updateQueueCount();
+    renderQueueChips();
+    toast('Se restauraron ' + missing.length + ' publicación(es) pendiente(s) de la cola anterior', 'info', 7000);
+    log('Cola restaurada: ' + missing.length + ' publicación(es) pendiente(s). Pulsa Dar Like para continuar.', 'warn');
+    clearQueueState();
+  }
+
+  // Un solo punto de cierre por publicación: lo usan el evento "done" y el
+  // vigilante, y solo el primero que llegue avanza la cola.
+  function settleJob(counts, stopped) {
+    const active = S.activeJob;
+    if (active && active.settled) return;
+    if (active) active.settled = true;
+
+    const ok = Number(counts && counts.ok) || 0;
+    const skip = Number(counts && counts.skip) || 0;
+    const fail = Number(counts && counts.fail) || 0;
+    S.queueTotals.ok += ok;
+    S.queueTotals.skip += skip;
+    S.queueTotals.fail += fail;
+    S.queueTotals.lastOk = ok;
+    setCounters(ok, skip, fail);
+
+    const total = S.queueJobs.length;
+    if (stopped) {
+      S.queueStopped = true;
+      setRunLabel('Detenido');
+      finalizeQueue();
+      return;
+    }
+
+    S.queueIndex = (active ? active.index : S.queueIndex) + 1;
+    log('Publicación ' + S.queueIndex + '/' + total + ': ' + ok + ' OK, ' +
+      skip + ' omitidas, ' + fail + ' fallos', fail ? 'warn' : 'ok');
+    saveQueueState();
+
+    if (S.queueIndex < total) {
+      const next = S.queueJobs[S.queueIndex];
+      setHint('Publicación ' + S.queueIndex + '/' + total + ' terminada. Siguiente: ' +
+        (next.profile ? '@' + next.profile : 'link'));
+      setTimeout(runNextJob, 1200);
+    } else {
+      setProgress(S.lastTotal || 0, S.lastTotal || 0);
+      finalizeQueue();
+    }
+  }
+
+  // El puente cierra el lote anterior unos milisegundos después de avisar;
+  // si llega un 409 se espera y se reintenta en vez de tumbar toda la cola.
+  async function sendRun(payload, tries) {
+    const max = Math.max(1, tries || 10);
+    let lastMsg = 'No se pudo iniciar';
+    for (let i = 0; i < max; i++) {
+      let body = null;
+      let status = 0;
+      try {
+        const r = await fetch('/api/run', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        status = r.status;
+        body = await r.json().catch(() => null);
+      } catch (e) {
+        lastMsg = e.message;
+      }
+      if (body && body.ok) return body;
+      if (body && body.error) lastMsg = body.error;
+      // Cualquier rechazo que no sea "ocupado" es definitivo.
+      if (status && status !== 409) throw new Error(lastMsg);
+      if (i < max - 1) {
+        setHint('Esperando al lote anterior para iniciar la siguiente publicación…', 'warn');
+        await new Promise(res => setTimeout(res, 2000));
+      }
+    }
+    throw new Error(lastMsg);
+  }
+
   async function runNextJob() {
     if (S.queueStopped || S.queueIndex >= S.queueJobs.length) { finalizeQueue(); return; }
     const job = S.queueJobs[S.queueIndex];
+    S.activeJob = { index: S.queueIndex, at: Date.now(), settled: false, url: job.url };
     S.currentJobLabel = S.queueJobs.length > 1
       ? 'Publicación ' + (S.queueIndex + 1) + '/' + S.queueJobs.length + ' @' + job.profile
       : '@' + job.profile;
@@ -1231,13 +1346,7 @@
     if (job.onlyByDevice) payload.onlyAccountsByDevice = job.onlyByDevice;
 
     try {
-      const r = await fetch('/api/run', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-      const j = await r.json();
-      if (!j.ok) throw new Error(j.error || 'No aceptado');
+      await sendRun(payload, 10);
     } catch (e) {
       S.queueStopped = true;
       log('No se pudo iniciar: ' + e.message, 'err');
@@ -1251,6 +1360,8 @@
     stopTimer();
     setBusy(false);
     updatePauseUI();
+    S.activeJob = null;
+    clearQueueState();
     const t = S.queueTotals;
     S.lastRun = {
       at: new Date().toISOString(),
@@ -1769,8 +1880,17 @@
     if (lastUrl) UI.postUrl.value = lastUrl;
     const queue = store.get('queueText', '');
     if (queue) UI.queueText.value = queue;
+    // Brave verifica el Like en el DOM y es mucho más rápido que Firefox.
+    // Se migra una sola vez a Brave-only; después manda la elección guardada.
     const browsers = store.get('browsers', null);
-    if (Array.isArray(browsers) && browsers.length) setBrowsers(browsers, false);
+    const migrated = store.get('braveOnly', false) === true;
+    if (Array.isArray(browsers) && browsers.length && migrated) {
+      setBrowsers(browsers, false);
+    } else {
+      store.set('braveOnly', true);
+      store.set('browsers', ['brave']);
+      setBrowsers(['brave'], false);
+    }
     renderQueueChips();
     updateQueueCount();
   }
@@ -1801,6 +1921,7 @@
       log('Dispositivos: ' + (S.configured.length
         ? S.configured.map(d => '#' + d.no + ' ' + browserLabel(d.config)).join(' · ')
         : 'ninguno configurado'), 'info');
+      restoreQueue();
     } catch (e) {
       setConnected(false);
       S.configured = [];
@@ -1866,6 +1987,27 @@
     UI.devSort.addEventListener('change', () => { S.filters.sort = UI.devSort.value; sortDevices(); });
 
     UI.queueText.addEventListener('input', () => { updateQueueCount(); renderQueueChips(); });
+
+    // Pegar varios links de golpe en el campo principal arma la cola entera.
+    UI.postUrl.addEventListener('paste', e => {
+      const cd = e.clipboardData || window.clipboardData;
+      const txt = cd ? String(cd.getData('text') || '') : '';
+      const links = txt.split(/\s+/).map(s => s.trim()).filter(Boolean);
+      if (links.length < 2) return;
+      e.preventDefault();
+      const [first, ...rest] = links;
+      UI.postUrl.value = first;
+      UI.postUrl.dispatchEvent(new Event('input', { bubbles: true }));
+      const current = String(UI.queueText.value || '').split(/\r?\n/)
+        .map(s => s.trim()).filter(Boolean);
+      const add = rest.filter(u => normalizeUrl(u).ok && !current.includes(u) && u !== first);
+      if (!add.length) return;
+      UI.queueText.value = [...current, ...add].join('\n');
+      updateQueueCount();
+      renderQueueChips();
+      UI.queueBox.open = true;
+      toast((add.length + 1) + ' publicaciones en la cola', 'ok');
+    });
     UI.retryBtn.addEventListener('click', retryFailures);
     UI.reportBtn.addEventListener('click', () => openReport());
     UI.csvBtn.addEventListener('click', exportCsv);
@@ -1972,36 +2114,37 @@
         S.paused = !!m.paused;
         updatePauseUI();
       } else if (m.type === 'done') {
-        const ok = m.accountsOk != null ? m.accountsOk : m.ok;
-        const fail = m.accountsFail != null ? m.accountsFail : m.fail;
-        setCounters(ok, m.skipped, fail);
-        S.queueTotals.ok += Number(ok) || 0;
-        S.queueTotals.skip += Number(m.skipped) || 0;
-        S.queueTotals.fail += Number(fail) || 0;
-        S.queueTotals.lastOk = Number(ok) || 0;
-        if (m.stopped) {
-          S.queueStopped = true;
-          setRunLabel('Detenido');
-          finalizeQueue();
-        } else {
-          S.queueIndex++;
-          if (S.queueIndex < S.queueJobs.length) {
-            setHint('Publicación ' + S.queueIndex + '/' + S.queueJobs.length + ' terminada. Siguiente…');
-            setTimeout(runNextJob, 1200);
-          } else {
-            setProgress(S.lastTotal || m.total, S.lastTotal || m.total);
-            finalizeQueue();
-          }
-        }
+        settleJob({
+          ok: m.accountsOk != null ? m.accountsOk : m.ok,
+          skip: m.skipped,
+          fail: m.accountsFail != null ? m.accountsFail : m.fail
+        }, !!m.stopped);
       }
     });
     es.addEventListener('open', () => setConnected(true));
     es.addEventListener('error', () => setConnected(false));
   }
 
+  // Si el evento "done" se pierde (SSE caído, recarga, etc.), la cola se
+  // quedaría esperando para siempre. Esto la reactiva con el estado real.
+  async function checkQueueAlive() {
+    if (!S.running || S.paused || S.queueStopped) return;
+    const active = S.activeJob;
+    if (!active || active.settled) return;
+    if (Date.now() - active.at < 25000) return;
+    let s = null;
+    try {
+      s = await (await fetch('/api/status', { cache: 'no-store' })).json();
+    } catch (e) { return; }
+    if (!s || s.running) return;
+    log('El puente terminó sin enviar el aviso de fin; continúo la cola con el estado real.', 'warn');
+    settleJob({ ok: s.accountsOk, skip: s.skipped, fail: s.accountsFail }, !!s.stopped);
+  }
+
   function startStuckWatcher() {
     setInterval(() => {
       if (!S.running || S.paused) return;
+      checkQueueAlive().catch(() => {});
       const now = Date.now();
       for (const [id, st] of S.deviceState.entries()) {
         if (st.state !== 'run') continue;
