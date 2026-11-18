@@ -4,7 +4,7 @@
 
 const {
   ffAdb, ffDump, ffDumpNoPromo, ffNavigate, ffPageUrl, ffFindNode, ffFindTimestamp,
-  ffFindLike, ffIsPinned, ffKey, ffTap, ffCenter, ffBounds, ffText, ffDesc, ffNodes
+  ffFindLike, ffIsPinned, ffKey, ffTap, ffCenter, ffBounds, ffText, ffDesc, ffNodes, ffAttr
 } = require('./ui');
 const { ffCheckSuspension } = require('./accounts');
 const { adb } = require('../core/adb');
@@ -269,6 +269,23 @@ async function ffScrollTop(deviceId) {
   }
 }
 
+// El arbol de Firefox fusiona la fila de acciones en el texto del post:
+// "4 reposts, 29 likes, Liked, 1 bookmark, 160 views". Ese "Liked" es la
+// senal fiable del estado, incluso cuando la cuenta ya tenia el Like.
+function ffLikeState(xml) {
+  const t = ffNodes(xml).map(n => ffAttr(n, 'text') || '').join(' ');
+  if (/\blikes?\s*,\s*liked\b/i.test(t) || /\bme gusta\s*,\s*me gusta\b/i.test(t)) {
+    const c = /(\d[\d.,]*)\s+(?:likes?|me gusta)/i.exec(t);
+    return { state: 'liked', likes: c ? Number(c[1].replace(/[.,]/g, '')) : null };
+  }
+  const m = /(\d[\d.,]*)\s+(?:likes?|me gusta)\s*,\s*([^,]{1,24})/i.exec(t);
+  if (m) {
+    const next = m[2].trim();
+    if (/^\d/.test(next)) return { state: 'unliked', likes: Number(m[1].replace(/[.,]/g, '')) };
+  }
+  return { state: 'unknown', likes: null };
+}
+
 function ffLikeCount(xml) {
   const t = ffNodes(xml).map(n => ffText(n)).join('\n');
   const m = /([\d.,]+)\s+repl(?:y|ies),.*?([\d.,]+)\s+reposts?,.*?([\d.,]+)\s+likes?/i.exec(t)
@@ -359,65 +376,33 @@ async function ffLikePostVisual(deviceId, postUrl) {
 
   await open();
   let xml = await ffDump(deviceId, 'post_before');
-  if (await ffLikedA11y(deviceId, 'likea11y_pre')) {
-    return { already: true, before: 'Liked (accesibilidad)', url: postUrl };
+  let st = ffLikeState(xml);
+  const before = st.likes;
+  if (st.state === 'liked') {
+    return { already: true, before: 'likes ' + before, url: postUrl };
   }
-  const before = ffLikeCount(xml);
 
-  // Foco en el contenido: al abrir la URL, el foco se queda en la barra del
-  // navegador y la tecla 'l' no llega a X (causa de los "sin verificar").
-  // ESC devuelve el foco a la página sin tocar nada de la publicación.
-  await ffAdb(deviceId, ['shell', 'input', 'keyevent', '111']);
+  // Toque en el borde izquierdo: da foco al contenido sin abrir nada.
+  // Sin foco, la tecla 'l' se queda en la barra del navegador.
+  await ffTap(deviceId, 10, 1000);
   await sleepStop(500);
 
-  // Atajo 'l' de X; se verifica por el contador de Likes.
-  await ffAdb(deviceId, ['shell', 'input', 'text', 'l']);
-  await sleepStop(2500);
-  const sus2 = await ffCheckSuspension(deviceId, 'post_sus1');
-  if (sus2) throw skipError(sus2.kind);
-  xml = await ffDump(deviceId, 'post_after');
-  let after = ffLikeCount(xml);
-
-  if (before != null && after != null) {
-    if (after === before + 1) {
-      return { already: false, after: `likes ${before}->${after}`, url: postUrl };
-    }
-    if (after === before - 1) {
-      // Ya tenía Like y el atajo lo quitó: se restaura.
-      await ffAdb(deviceId, ['shell', 'input', 'text', 'l']);
-      await sleepStop(2000);
-      return { already: true, before: `likes ${before}`, url: postUrl };
-    }
-  }
-
-  // El contador puede tardar en refrescar.
-  await sleep(1500);
-  xml = await ffDump(deviceId, 'post_after2');
-  after = ffLikeCount(xml);
-  if (before != null && after === before + 1) {
-    return { already: false, after: `likes ${before}->${after}`, url: postUrl };
-  }
-
-  // Segundo intento: el foco puede perderse entre teclas. Se repite ESC + l.
-  await ffAdb(deviceId, ['shell', 'input', 'keyevent', '111']);
-  await sleepStop(400);
-  await ffAdb(deviceId, ['shell', 'input', 'text', 'l']);
-  await sleepStop(2800);
-  xml = await ffDump(deviceId, 'post_retry');
-  after = ffLikeCount(xml);
-  if (before != null && after === before + 1) {
-    return { already: false, after: `likes ${before}->${after}`, url: postUrl };
-  }
-  if (before != null && after === before - 1) {
+  for (let attempt = 1; attempt <= 2; attempt++) {
     await ffAdb(deviceId, ['shell', 'input', 'text', 'l']);
-    await sleepStop(2000);
-    return { already: true, before: `likes ${before}`, url: postUrl };
-  }
-  if (before != null && after === before + 1) {
-    return { already: false, after: `likes ${before}->${after}`, url: postUrl };
-  }
-  if (await ffLikedA11y(deviceId, 'likea11y_post')) {
-    return { already: false, after: 'Liked (accesibilidad)', url: postUrl };
+    await sleepStop(2800);
+    xml = await ffDump(deviceId, 'post_like' + attempt);
+    st = ffLikeState(xml);
+    if (st.state === 'liked') {
+      return { already: false, after: `likes ${before}->${st.likes}`, url: postUrl };
+    }
+    if (before != null && st.likes === before + 1) {
+      return { already: false, after: `likes ${before}->${st.likes}`, url: postUrl };
+    }
+    // Si no se puede confirmar el estado, no se arriesga otro toque (podria
+    // quitar el Like ya dado). Solo se reintenta cuando consta sin Like.
+    if (st.state !== 'unliked') break;
+    await ffTap(deviceId, 10, 1000);
+    await sleepStop(400);
   }
 
   // Respaldo: localizar el corazón y tocarlo.

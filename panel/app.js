@@ -69,7 +69,7 @@
   const STORE = 'cx.';
   const SPEEDS = {
     fast: {
-      name: 'Rápida', conc: 10,
+      name: 'Rápida', conc: 13,
       note: 'Máxima velocidad: más riesgo de baneo.',
       pace: { accountMin: 800, accountMax: 2500, browserMin: 1500, browserMax: 4000, startJitter: 600 }
     },
