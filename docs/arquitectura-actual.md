@@ -121,6 +121,25 @@ Los archivos `*.bak-*`, `*.fb-*`, `*.prep*`, `*.ui-*`, `*.etapa*`,
 - Por tanto, `/panel.html` siempre sirve el panel del puerto, no el archivo
   `panel.html` de la raíz.
 
+### 4.1 Cola de N publicaciones (panel X, misma pestaña)
+
+- La API procesa **un post por lote**; el panel X encadena lotes desde la
+  misma pestaña para cubrir **N publicaciones** sin abrir otro panel.
+- `collectQueueUrls()` une el link principal y una línea por link del cuadro
+  de cola, normaliza a `https://x.com/usuario/status/id` y quita duplicados.
+- `runNextJob()` envía `profileloop` del link actual; al cerrar el lote,
+  `settleJob()` suma totales y lanza el siguiente.
+- `settleJob()` es el único punto de cierre: lo llaman el evento SSE `done` y
+  el vigilante `checkQueueAlive()`, y solo el primero avanza la cola.
+- `sendRun()` reintenta hasta 10 veces (2 s) cuando el puente responde `409
+  Ya hay una tarea en curso`, porque el lote anterior tarda milisegundos en
+  liberar el lock.
+- `saveQueueState()` deja los links pendientes en `localStorage`; si se
+  recarga el panel, `restoreQueue()` los devuelve al cuadro de cola.
+- Brave es el navegador por defecto (verifica el Like en el DOM); Firefox
+  queda como opción manual.
+- Pegar varios links de golpe en el campo principal los reparte solo.
+
 ### 5. Node y dependencias
 
 - Node actual de la PC: **v24.22.1**; npm 12.2.1.
