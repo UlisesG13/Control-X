@@ -90,7 +90,7 @@ async function doDevice(dev, action, slot, opts) {
     if (!/device/.test(st)) throw new Error('Dispositivo no disponible (' + st + ')');
     // Todos los equipos trabajan en vertical, también durante X.
     try { await forcePortrait(id); } catch (e) { /* seguir */ }
-    portraitGuard = setInterval(() => { forcePortrait(id).catch(() => {}); }, 1000);
+    portraitGuard = setInterval(() => { forcePortrait(id).catch(() => {}); }, 3000);
 
     // Arranque escalonado según la velocidad elegida.
     const pace = normalizePace(opts && opts.pace);
@@ -353,5 +353,6 @@ function combineDeviceResults(parts, expected) {
 }
 
 module.exports = { doDevice, combineDeviceResults };
+
 
 

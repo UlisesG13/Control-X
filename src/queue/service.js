@@ -60,7 +60,7 @@ async function runOnePost(post) {
     action: post.platform === 'facebook' ? 'fbloop' : 'profileloop',
     platform: post.platform,
     deviceIds: ids,
-    concurrency: 18,
+    concurrency: 10,
     reaction: 'like',
     postUrl: post.url,
     author: post.author || '',
@@ -246,4 +246,5 @@ server.listen(PORT, '127.0.0.1', () => {
   console.log(`Estado: ${enabled() ? 'ACTIVA' : 'PAUSADA'}`);
   setTimeout(scheduler, 2000);
 });
+
 
