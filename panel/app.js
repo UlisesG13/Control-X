@@ -1197,13 +1197,26 @@
     store.set('lastUrl', UI.postUrl.value);
 
     const deviceConfigs = buildDeviceConfigs(devs, browsers);
-    const jobs = q.jobs.map(j => ({
-      url: j.url,
-      profile: j.handle,
-      deviceIds: devs.map(d => d.deviceId),
-      deviceConfigs,
-      browsers: [...browsers]
-    }));
+    const urls = q.jobs.map(j => j.url);
+    // Brave verifica por DOM y permite varias publicaciones en la misma
+    // sesión de cuenta: se dan todas seguidas y avanzan a la vez.
+    const simultaneous = browsers.length === 1 && browsers[0] === 'brave' && urls.length > 1;
+    const jobs = simultaneous
+      ? [{
+          url: urls[0],
+          profile: q.jobs[0].handle,
+          posts: urls,
+          deviceIds: devs.map(d => d.deviceId),
+          deviceConfigs,
+          browsers: [...browsers]
+        }]
+      : q.jobs.map(j => ({
+          url: j.url,
+          profile: j.handle,
+          deviceIds: devs.map(d => d.deviceId),
+          deviceConfigs,
+          browsers: [...browsers]
+        }));
     beginJobs(jobs);
   }
 
@@ -1321,9 +1334,11 @@
     if (S.queueStopped || S.queueIndex >= S.queueJobs.length) { finalizeQueue(); return; }
     const job = S.queueJobs[S.queueIndex];
     S.activeJob = { index: S.queueIndex, at: Date.now(), settled: false, url: job.url };
-    S.currentJobLabel = S.queueJobs.length > 1
-      ? 'Publicación ' + (S.queueIndex + 1) + '/' + S.queueJobs.length + ' @' + job.profile
-      : '@' + job.profile;
+    S.currentJobLabel = job.posts && job.posts.length > 1
+      ? job.posts.length + ' publicaciones a la vez'
+      : (S.queueJobs.length > 1
+        ? 'Publicación ' + (S.queueIndex + 1) + '/' + S.queueJobs.length + ' @' + job.profile
+        : '@' + job.profile);
     S.lastPostUrl = job.url;
     setRunLabel((S.paused ? 'Pausado' : 'Dando Like') + ' · ' + S.currentJobLabel);
     setHint(S.currentJobLabel + ' · Dando Like…');
@@ -1344,6 +1359,7 @@
       deviceConfigs: job.deviceConfigs
     };
     if (job.onlyByDevice) payload.onlyAccountsByDevice = job.onlyByDevice;
+    if (job.posts && job.posts.length > 1) payload.posts = job.posts;
 
     try {
       await sendRun(payload, 10);

@@ -171,8 +171,18 @@ async function handler(req, res, panel) {
           : normalizeOnlyAccounts(v);
         if (list.length) onlyAccountsByDevice[k] = list;
       }
+      // Varias publicaciones en un solo lote (X): cada cuenta recorre
+      // todas seguidas, sin volver a cambiar de sesión.
+      const rawPosts = Array.isArray(body.posts)
+        ? body.posts.map(x => String(x || '').trim()).filter(Boolean)
+        : [];
+      const xPosts = isFb ? [] : [...new Set(rawPosts
+        .map(u => u.replace(/[?#].*$/, '').replace(/\/photo\/\d+$/, '').replace(/\/$/, ''))
+        .filter(Boolean))].slice(0, 40);
+
       const opts = {
         platform: isFb ? 'facebook' : 'x',
+        posts: xPosts,
         reaction: isFb ? reaction : '',
         reactions: reactions.length ? reactions : [],
         profile: String(body.profile || '').trim().replace(/^@/, ''),
@@ -218,6 +228,14 @@ async function handler(req, res, panel) {
         }
         if (opts.postUrl && !/^https?:\/\/(www\.)?(x|twitter)\.com\/[A-Za-z0-9_]+\/status\/\d+$/i.test(opts.postUrl)) {
           return json(res, 400, { ok: false, error: 'URL de post no válida' });
+        for (const u of opts.posts) {
+          if (!/^https?:\/\/(www\.)?(x|twitter)\.com\/[A-Za-z0-9_]+\/status\/\d+$/i.test(u)) {
+            return json(res, 400, { ok: false, error: 'URL de post no válida en la lista' });
+          }
+        }
+        if (!opts.postUrl && opts.posts.length) opts.postUrl = opts.posts[0];
+        // Varias publicaciones solo en Brave: es el flujo que verifica por DOM.
+        if (opts.posts.length > 1) opts.browsers = ['brave'];
         }
       }
 

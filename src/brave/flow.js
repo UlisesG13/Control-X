@@ -64,6 +64,10 @@ async function runProfileLoop(cdp, sid, opts, ctx) {
   const onlyAccounts = normalizeOnlyAccounts(opts && opts.onlyAccounts);
   const navMode = opts && opts.navMode === 'xsearch' ? 'xsearch' : 'direct';
   const postUrl = (opts && opts.postUrl) || '';
+  // Una o varias publicaciones: se recorren en la misma sesión de cuenta.
+  const posts = [...new Set((Array.isArray(opts && opts.posts) ? opts.posts : [])
+    .map(u => String(u || '').trim()).filter(Boolean))];
+  if (!posts.length && postUrl) posts.push(postUrl);
   const profileUrl = 'https://x.com/' + profile;
 
   const state = msg => ctx.setState('run', msg);
@@ -436,57 +440,68 @@ async function runProfileLoop(cdp, sid, opts, ctx) {
       if (susHome) throw skipError(susHome.kind);
 
       let detail = '';
-      if (postUrl) {
-        // Link pegado en el panel: se da Like a ESA publicación, no a la
-        // última del perfil. Se navega en la misma pestaña de X.
-        state(`${prefix}: abriendo la publicación…`);
-        await navigate(postUrl);
-        const st = await poll(PROFILE_STATE_JS,
-          s => /\/status\/\d+/.test(s.href) && s.ready === 'complete' && s.arts >= 1, 30000);
-        if (!st) throw new Error('No se abrió la publicación');
+      if (posts.length) {
+        const failedPosts = [];
+        for (let pi = 0; pi < posts.length; pi++) {
+          const target = posts[pi];
+          const ptag = posts.length > 1 ? ` [${pi + 1}/${posts.length}]` : '';
+          try {
+            // Cada cuenta recorre todas las publicaciones seguidas, sin
+            // volver a cambiar de cuenta: todas avanzan en la misma pasada.
+            state(`${prefix}: abriendo la publicación${ptag}.`);
+            await navigate(target);
+            const st = await poll(PROFILE_STATE_JS,
+              s => /\/status\/\d+/.test(s.href) && s.ready === 'complete' && s.arts >= 1, 30000);
+            if (!st) throw new Error('No se abrió la publicación');
 
-        // Mejora 3: suspensión antes de tocar el Like.
-        const sus = await detectSuspensionBrave(cdp, sid);
-        if (sus) throw skipError(sus.kind);
+            // Mejora 3: suspensión antes de tocar el Like.
+            const sus = await detectSuspensionBrave(cdp, sid);
+            if (sus) throw skipError(sus.kind);
 
-        state(`${prefix}: Like a la publicación…`);
-        throwIfStopped();
-        const like = await evalJson(LIKE_LAST_JS);
-        if (!like.ok) {
-          throw new Error(like.reason === 'sin_publicacion'
-            ? 'No hay publicación en la página'
-            : 'No encontré el botón de Like');
-        }
+            state(`${prefix}: Like a la publicación${ptag}.`);
+            throwIfStopped();
+            const like = await evalJson(LIKE_LAST_JS);
+            if (!like.ok) {
+              throw new Error(like.reason === 'sin_publicacion'
+                ? 'No hay publicación en la página'
+                : 'No encontré el botón de Like');
+            }
 
-        detail = like.aria || like.before || '';
-        if (like.already) {
-          note('ok', `${prefix}: ya tenía Like (${detail})`);
-        } else {
-          await sleep(2500);
-          const v = await verifyLike(like.time);
-          if (!v || !v.found || !v.liked) {
-            // El aviso de X ("Your account is suspended and is not permitted
-            // to perform this action") sale al pulsar Like y dura segundos:
-            // verifyLike lo devuelve en cuanto lo ve.
-            const susToast = v && v.toast ? classifySuspension(v.toast) : null;
-            if (susToast) throw skipError(susToast.kind);
-            let sus2 = null;
-            try { sus2 = await detectSuspensionBrave(cdp, sid); } catch (x) { /* seguimos */ }
-            if (sus2) throw skipError(sus2.kind);
-            throw new Error('El Like no se registró');
+            detail = like.aria || like.before || '';
+            if (like.already) {
+              note('ok', `${prefix}${ptag}: ya tenía Like (${detail})`);
+            } else {
+              await sleep(2500);
+              const v = await verifyLike(like.time);
+              if (!v || !v.found || !v.liked) {
+                const susToast = v && v.toast ? classifySuspension(v.toast) : null;
+                if (susToast) throw skipError(susToast.kind);
+                let sus2 = null;
+                try { sus2 = await detectSuspensionBrave(cdp, sid); } catch (x) { /* seguimos */ }
+                if (sus2) throw skipError(sus2.kind);
+                throw new Error('El Like no se registró');
+              }
+              detail = v.aria || detail;
+              note('ok', `${prefix}${ptag}: Like OK - ${detail}`);
+            }
+          } catch (e) {
+            // Suspensión o parada: corta la cuenta. Un fallo suelto de una
+            // publicación no impide dar Like en las demás.
+            if (e && (e.stopped || e.skip)) throw e;
+            failedPosts.push(`post ${pi + 1}/${posts.length}: ${e.message}`);
+            note('err', `${prefix}${ptag}: ${e.message}`);
           }
-          detail = v.aria || detail;
-          note('ok', `${prefix}: Like OK — ${detail}`);
         }
+        if (failedPosts.length) throw new Error('Like incompleto: ' + failedPosts.join('; '));
       } else {
-        state(`${prefix}: abriendo @${profile}…`);
+        state(`${prefix}: abriendo @${profile}.`);
         await gotoProfile();
 
         // Mejora 3: suspensión justo después de abrir el perfil y ANTES del Like.
         const sus = await detectSuspensionBrave(cdp, sid);
         if (sus) throw skipError(sus.kind);
 
-        state(`${prefix}: Like a la última publicación…`);
+        state(`${prefix}: Like a la última publicación.`);
         throwIfStopped();
         const like = await evalJson(LIKE_LAST_JS);
         if (!like.ok) {
@@ -502,9 +517,6 @@ async function runProfileLoop(cdp, sid, opts, ctx) {
           await sleep(2500);
           const v = await verifyLike(like.time);
           if (!v || !v.found || !v.liked) {
-            // El aviso de X ("Your account is suspended and is not permitted
-            // to perform this action") sale al pulsar Like y dura segundos:
-            // verifyLike lo devuelve en cuanto lo ve.
             const susToast = v && v.toast ? classifySuspension(v.toast) : null;
             if (susToast) throw skipError(susToast.kind);
             let sus2 = null;
@@ -513,7 +525,7 @@ async function runProfileLoop(cdp, sid, opts, ctx) {
             throw new Error('El Like no se registró');
           }
           detail = v.aria || detail;
-          note('ok', `${prefix}: Like OK — ${detail}`);
+          note('ok', `${prefix}: Like OK - ${detail}`);
         }
       }
 
@@ -582,6 +594,7 @@ async function runProfileLoop(cdp, sid, opts, ctx) {
     problems.length ? 'fallos: ' + problems.join(' | ') : ''
   ].filter(Boolean).join(' | ');
   const summary = `${ok} OK, ${skipped} omitidas, ${problems.length} fallos de ${order.length}` +
+    (posts.length > 1 ? ` (${posts.length} publicaciones por cuenta)` : '') +
     (detail ? ' — ' + detail : '');
   return { ok: problems.length === 0, okCount: ok, skipped, fail: problems.length, summary };
 }
