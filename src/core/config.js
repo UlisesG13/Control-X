@@ -1,4 +1,4 @@
-'use strict';
+﻿'use strict';
 
 // Configuración, rutas, normalizadores y lectura de devices.json.
 
@@ -38,7 +38,7 @@ const BRAVE_ACTIVITY = BRAVE_PKG + '/com.google.android.apps.chrome.Main';
 const FIREFOX_PKG = 'org.mozilla.firefox';
 const FIREFOX_ACTIVITY = FIREFOX_PKG + '/.App';
 const PORT_BASE = 9301;
-const MAX_SLOTS = 10;
+const MAX_SLOTS = 20;
 const DEVICES_CONF = path.join(ROOT, 'devices.json');
 
 const DEFAULT_DEVICE_CFG = {
@@ -195,3 +195,4 @@ module.exports = {
   loadDevicesConfig,
   resolveDeviceCfg
 };
+
