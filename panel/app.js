@@ -1200,7 +1200,7 @@
     const urls = q.jobs.map(j => j.url);
     // Brave verifica por DOM y permite varias publicaciones en la misma
     // sesión de cuenta: se dan todas seguidas y avanzan a la vez.
-    const simultaneous = browsers.length === 1 && browsers[0] === 'brave' && urls.length > 1;
+    const simultaneous = urls.length > 1;
     const jobs = simultaneous
       ? [{
           url: urls[0],

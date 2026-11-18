@@ -364,6 +364,12 @@ async function ffLikePostVisual(deviceId, postUrl) {
   }
   const before = ffLikeCount(xml);
 
+  // Foco en el contenido: al abrir la URL, el foco se queda en la barra del
+  // navegador y la tecla 'l' no llega a X (causa de los "sin verificar").
+  // ESC devuelve el foco a la página sin tocar nada de la publicación.
+  await ffAdb(deviceId, ['shell', 'input', 'keyevent', '111']);
+  await sleepStop(500);
+
   // Atajo 'l' de X; se verifica por el contador de Likes.
   await ffAdb(deviceId, ['shell', 'input', 'text', 'l']);
   await sleepStop(2500);

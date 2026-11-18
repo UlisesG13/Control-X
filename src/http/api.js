@@ -234,8 +234,6 @@ async function handler(req, res, panel) {
           }
         }
         if (!opts.postUrl && opts.posts.length) opts.postUrl = opts.posts[0];
-        // Varias publicaciones solo en Brave: es el flujo que verifica por DOM.
-        if (opts.posts.length > 1) opts.browsers = ['brave'];
         }
       }
 

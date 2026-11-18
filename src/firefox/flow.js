@@ -13,6 +13,10 @@ const {
 async function runProfileLoopFirefox(deviceId, opts, ctx) {
   const profile = (opts && opts.profile) || 'GuillermoSRguez';
   const postUrl = (opts && opts.postUrl) || '';
+  // Varias publicaciones en la misma sesión de cuenta.
+  const posts = [...new Set((Array.isArray(opts && opts.posts) ? opts.posts : [])
+    .map(u => String(u || '').trim()).filter(Boolean))];
+  if (!posts.length && postUrl) posts.push(postUrl);
   const returnToStart = !opts || opts.returnToStart !== false;
   const maxAccounts = normalizeMaxAccounts(opts && opts.maxAccounts);
   const onlyAccounts = normalizeOnlyAccounts(opts && opts.onlyAccounts);
@@ -50,8 +54,8 @@ async function runProfileLoopFirefox(deviceId, opts, ctx) {
   if (!onlyAccounts.length && maxAccounts > 0 && order.length < maxAccounts) {
     note('info', `Solo hay ${order.length} cuenta(s); maxAccounts=${maxAccounts}. Se procesan todas, no es un fallo.`);
   }
-  if (postUrl) {
-    note('info', `Publicación fijada para el ciclo: ${postUrl}`);
+  if (posts.length) {
+    note('info', `Publicaciones del ciclo: ${posts.join(' | ')}`);
   } else {
     note('warn', 'Sin URL de post: se intentará detectar la última publicación (puede fallar en Firefox)');
   }
@@ -88,29 +92,48 @@ async function runProfileLoopFirefox(deviceId, opts, ctx) {
       }
       if (susHome) throw skipError(susHome.kind);
 
-      let res;
-      if (postUrl) {
-        state(`${prefix}: abriendo la publicación…`);
-        res = await ffLikePostVisual(deviceId, postUrl);
-      } else {
-        state(`${prefix}: abriendo @${profile}…`);
-        await ffOpenLatestPost(deviceId, profile);
-        state(`${prefix}: Like a la última publicación…`);
-        res = await ffLikePost(deviceId);
-      }
-
-      if (res.unverified) {
-        skipped++;
-        wasSkip = true;
-        skips.push(`@${handle}: Like sin verificar`);
-        note('warn', `${prefix}: Like sin verificar (no se cuenta como OK)`);
-      } else {
-        if (res.already) {
-          note('ok', `${prefix}: ya tenía Like (${res.before})`);
-        } else {
-          note('ok', `${prefix}: Like OK - ${res.after}`);
+      if (posts.length) {
+        const failedPosts = [];
+        for (let pi = 0; pi < posts.length; pi++) {
+          const target = posts[pi];
+          const ptag = posts.length > 1 ? ` [${pi + 1}/${posts.length}]` : '';
+          try {
+            state(`${prefix}: abriendo la publicación${ptag}.`);
+            const r = await ffLikePostVisual(deviceId, target);
+            if (r.unverified) {
+              failedPosts.push(`post ${pi + 1}: sin verificar`);
+              note('warn', `${prefix}${ptag}: Like sin verificar (no se cuenta como OK)`);
+            } else if (r.already) {
+              note('ok', `${prefix}${ptag}: ya tenía Like (${r.before})`);
+            } else {
+              note('ok', `${prefix}${ptag}: Like OK - ${r.after}`);
+            }
+          } catch (err) {
+            if (err && (err.stopped || err.skip)) throw err;
+            failedPosts.push(`post ${pi + 1}: ${err.message}`);
+            note('err', `${prefix}${ptag}: ${err.message}`);
+          }
         }
+        if (failedPosts.length) throw new Error('Like incompleto: ' + failedPosts.join('; '));
         ok++;
+      } else {
+        state(`${prefix}: abriendo @${profile}.`);
+        await ffOpenLatestPost(deviceId, profile);
+        state(`${prefix}: Like a la última publicación.`);
+        const res = await ffLikePost(deviceId);
+        if (res.unverified) {
+          skipped++;
+          wasSkip = true;
+          skips.push(`@${handle}: Like sin verificar`);
+          note('warn', `${prefix}: Like sin verificar (no se cuenta como OK)`);
+        } else {
+          if (res.already) {
+            note('ok', `${prefix}: ya tenía Like (${res.before})`);
+          } else {
+            note('ok', `${prefix}: Like OK - ${res.after}`);
+          }
+          ok++;
+        }
       }
     } catch (e) {
       if (e && e.stopped) {
@@ -180,6 +203,7 @@ async function runProfileLoopFirefox(deviceId, opts, ctx) {
     problems.length ? 'fallos: ' + problems.join(' | ') : ''
   ].filter(Boolean).join(' | ');
   const summary = `${ok} OK, ${skipped} omitidas, ${problems.length} fallos de ${order.length}` +
+    (posts.length > 1 ? ` (${posts.length} publicaciones por cuenta)` : '') +
     (detail ? ' — ' + detail : '');
   return { ok: problems.length === 0, okCount: ok, skipped, fail: problems.length, summary };
 }
