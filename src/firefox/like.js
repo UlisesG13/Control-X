@@ -397,6 +397,25 @@ async function ffLikePostVisual(deviceId, postUrl) {
   if (before != null && after === before + 1) {
     return { already: false, after: `likes ${before}->${after}`, url: postUrl };
   }
+
+  // Segundo intento: el foco puede perderse entre teclas. Se repite ESC + l.
+  await ffAdb(deviceId, ['shell', 'input', 'keyevent', '111']);
+  await sleepStop(400);
+  await ffAdb(deviceId, ['shell', 'input', 'text', 'l']);
+  await sleepStop(2800);
+  xml = await ffDump(deviceId, 'post_retry');
+  after = ffLikeCount(xml);
+  if (before != null && after === before + 1) {
+    return { already: false, after: `likes ${before}->${after}`, url: postUrl };
+  }
+  if (before != null && after === before - 1) {
+    await ffAdb(deviceId, ['shell', 'input', 'text', 'l']);
+    await sleepStop(2000);
+    return { already: true, before: `likes ${before}`, url: postUrl };
+  }
+  if (before != null && after === before + 1) {
+    return { already: false, after: `likes ${before}->${after}`, url: postUrl };
+  }
   if (await ffLikedA11y(deviceId, 'likea11y_post')) {
     return { already: false, after: 'Liked (accesibilidad)', url: postUrl };
   }

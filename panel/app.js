@@ -1896,16 +1896,16 @@
     if (lastUrl) UI.postUrl.value = lastUrl;
     const queue = store.get('queueText', '');
     if (queue) UI.queueText.value = queue;
-    // Brave verifica el Like en el DOM y es mucho más rápido que Firefox.
-    // Se migra una sola vez a Brave-only; después manda la elección guardada.
+    // Por defecto se usan los dos navegadores: cada uno tiene sus cuentas.
+    // Se migra una sola vez; después manda la elección guardada.
     const browsers = store.get('browsers', null);
-    const migrated = store.get('braveOnly', false) === true;
+    const migrated = store.get('bothBrowsers', false) === true;
     if (Array.isArray(browsers) && browsers.length && migrated) {
       setBrowsers(browsers, false);
     } else {
-      store.set('braveOnly', true);
-      store.set('browsers', ['brave']);
-      setBrowsers(['brave'], false);
+      store.set('bothBrowsers', true);
+      store.set('browsers', ['brave', 'firefox']);
+      setBrowsers(['brave', 'firefox'], false);
     }
     renderQueueChips();
     updateQueueCount();
