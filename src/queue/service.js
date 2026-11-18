@@ -1,4 +1,4 @@
-'use strict';
+﻿'use strict';
 
 // Servicio de cola multi-publicación en 8791.
 // Por defecto arranca PAUSADO: no lanza Likes hasta que se active.
@@ -60,7 +60,7 @@ async function runOnePost(post) {
     action: post.platform === 'facebook' ? 'fbloop' : 'profileloop',
     platform: post.platform,
     deviceIds: ids,
-    concurrency: 10,
+    concurrency: 18,
     reaction: 'like',
     postUrl: post.url,
     author: post.author || '',
@@ -246,3 +246,4 @@ server.listen(PORT, '127.0.0.1', () => {
   console.log(`Estado: ${enabled() ? 'ACTIVA' : 'PAUSADA'}`);
   setTimeout(scheduler, 2000);
 });
+
