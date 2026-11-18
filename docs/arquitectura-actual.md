@@ -139,6 +139,12 @@ Los archivos `*.bak-*`, `*.fb-*`, `*.prep*`, `*.ui-*`, `*.etapa*`,
 - Brave es el navegador por defecto (verifica el Like en el DOM); Firefox
   queda como opción manual.
 - Pegar varios links de golpe en el campo principal los reparte solo.
+- Con Brave y 2+ links, el panel manda **un solo lote** con `posts`: cada
+  cuenta da Like a todas las publicaciones seguidas, sin volver a cambiar de
+  sesión, así que los posts avanzan al mismo tiempo. Si se elige Firefox, el
+  panel vuelve a la cola secuencial (un lote por publicación).
+- Medición real: 3 publicaciones, 19 equipos, **89 Likes por publicación**
+  (1 cuenta suspendida omitida), 0 fallos, **6 min 32 s** en total.
 
 ### 5. Node y dependencias
 
