@@ -286,6 +286,21 @@ async function openPost(deviceId, url, expectedAuthor, expectedText) {
   let target = pickTarget(xml, expectedAuthor, expectedText);
   if (target.button) return { xml, target };
 
+  // Si el enlace abrió el feed, tocar el texto del post para abrir la
+  // publicación completa y que aparezca su barra de reacción.
+  if (expectedText) {
+    const needle = plain(expectedText).slice(0, 30);
+    const node = ui.find(xml, n => plain(ui.label(n)).includes(needle) && ui.clickable(n));
+    if (node) {
+      await ui.tapNode(deviceId, node);
+      await sleep(2500);
+      const after = await ui.dump(deviceId, 'post-open');
+      const t = pickTarget(after, expectedAuthor, expectedText);
+      if (t.button) return { xml: after, target: t };
+      xml = after;
+    }
+  }
+
   const immersive = await revealImmersiveBar(deviceId, xml, expectedAuthor, expectedText);
   if (immersive) return immersive;
 
