@@ -366,12 +366,11 @@ async function ffFindHeart(deviceId, maxSteps) {
 }
 
 async function ffLikePostVisual(deviceId, postUrl) {
+  // La lectura del contador y el atajo 'l' no necesitan scroll: el arbol de
+  // accesibilidad y X funcionan igual. Se quita el scroll para ganar tiempo.
   const open = async () => {
     await ffNavigate(deviceId, postUrl);
-    await sleepStop(7000);
-    const sus = await ffCheckSuspension(deviceId, 'post_sus');
-    if (sus) throw skipError(sus.kind);
-    await ffScrollTop(deviceId);
+    await sleepStop(5000);
   };
 
   await open();
@@ -389,7 +388,7 @@ async function ffLikePostVisual(deviceId, postUrl) {
 
   for (let attempt = 1; attempt <= 2; attempt++) {
     await ffAdb(deviceId, ['shell', 'input', 'text', 'l']);
-    await sleepStop(2800);
+    await sleepStop(2000);
     xml = await ffDump(deviceId, 'post_like' + attempt);
     st = ffLikeState(xml);
     if (st.state === 'liked') {
@@ -406,7 +405,7 @@ async function ffLikePostVisual(deviceId, postUrl) {
   }
 
   // Respaldo: localizar el corazón y tocarlo.
-  let h = await ffFindHeart(deviceId, 10);
+  let h = await ffFindHeart(deviceId, 4);
   if (h.found && !h.liked) {
     await ffTap(deviceId, h.x, h.y);
     await sleepStop(2200);
