@@ -385,7 +385,7 @@ async function ffLikePostVisual(deviceId, postUrl) {
   // Sin foco, la tecla 'l' se queda en la barra del navegador.
   // Un swipe corto enfoca el contenido sin abrir enlaces: un toque sobre un
   // tuit citado o una imagen puede navegar y dar Like al post equivocado.
-  await ffAdb(deviceId, ['shell', 'input', 'swipe', '540', '900', '540', '820', '180']);
+  await ffAdb(deviceId, ['shell', 'input', 'swipe', '10', '900', '10', '820', '180']);
   await sleepStop(500);
 
   for (let attempt = 1; attempt <= 2; attempt++) {
@@ -404,7 +404,7 @@ async function ffLikePostVisual(deviceId, postUrl) {
     if (st.state !== 'unliked') break;
     // Un swipe corto enfoca el contenido sin abrir enlaces: un toque sobre un
   // tuit citado o una imagen puede navegar y dar Like al post equivocado.
-  await ffAdb(deviceId, ['shell', 'input', 'swipe', '540', '900', '540', '820', '180']);
+  await ffAdb(deviceId, ['shell', 'input', 'swipe', '10', '900', '10', '820', '180']);
     await sleepStop(400);
   }
 
