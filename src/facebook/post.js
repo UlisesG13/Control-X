@@ -5,6 +5,7 @@
 
 const ui = require('./ui');
 const { sleep } = require('../core/util');
+const { adb } = require('../core/adb');
 
 const REACTIONS = ['Like', 'Love', 'Care', 'Haha', 'Wow', 'Sad', 'Angry'];
 const REACTION_RE = /^(Like|Love|Care|Haha|Wow|Sad|Angry) button(,|\.)/i;
@@ -79,6 +80,52 @@ function authorFromLabel(label) {
 
 // En español el botón de reacción no tiene etiqueta: es el botón
 // inmediatamente a la izquierda de "Comentar".
+// Boton de Like: el que esta inmediatamente a la izquierda de "Comentar".
+// No depende del texto del post ni del idioma, y funciona igual en cualquier
+// cuenta o modelo de telefono.
+// Ancla del post por texto (o autor). Sin ancla NO se toca nada: asi nunca
+// se da Like a una publicacion distinta que aparezca en el feed.
+function findAnchorNode(xml, expectedText, expectedAuthor) {
+  const wantText = plain(expectedText).slice(0, 40);
+  const wantAuthor = plain(expectedAuthor);
+  let byAuthor = null;
+  for (const n of ui.nodes(xml)) {
+    const b = ui.bounds(n);
+    if (!b) continue;
+    const lab = plain(ui.label(n));
+    if (wantText && lab.includes(wantText)) return n;
+    if (!byAuthor && wantAuthor && lab === wantAuthor) byAuthor = n;
+  }
+  return byAuthor;
+}
+
+function findLikeButton(xml, size, minY) {
+  const list = ui.nodes(xml);
+  const w = size && size.w ? size.w : 0;
+  const h = size && size.h ? size.h : 0;
+  for (let i = 0; i < list.length; i++) {
+    const n = list[i];
+    const lab = (ui.desc(n) + ' ' + ui.label(n)).trim();
+    if (!/^(Comentar|Comment)\b/i.test(lab)) continue;
+    const b = ui.bounds(n);
+    if (!b) continue;
+    if (h && (b.y1 < h * 0.12 || b.y2 > h * 0.999)) continue;
+    if (minY != null && b.y1 < minY - 40) continue;
+    const left = buttonLeftOfComment(list, i);
+    if (left) return { button: left, comment: n, bounds: ui.bounds(left) };
+    // Respaldo: usar el ancho del boton de comentar para calcular el de Like.
+    if (w) {
+      const bw = b.x2 - b.x1;
+      const guess = { x1: b.x1 - bw, y1: b.y1, x2: b.x1, y2: b.y2 };
+      if (guess.x1 >= 0) {
+        const fake = { x1: guess.x1, y1: guess.y1, x2: guess.x2, y2: guess.y2 };
+        return { button: null, comment: n, bounds: fake };
+      }
+    }
+  }
+  return { button: null, comment: null, bounds: null };
+}
+
 function buttonLeftOfComment(list, commentIndex) {
   const comment = list[commentIndex];
   const b = ui.bounds(comment);
@@ -157,6 +204,41 @@ function targetInfo(xml, expectedAuthor, expectedText) {
     first: firstButton,
     firstAuthor
   };
+}
+
+// El boton de Like no expone estado en es-MX: se verifica por el color azul
+// del icono (#1877F2). Funciona con cualquier cuenta, pagina o idioma.
+async function likeIsBlue(deviceId, b) {
+  if (!b) return null;
+  try {
+    const r = await adb(['-s', deviceId, 'exec-out', 'screencap'], {
+      encoding: 'buffer', maxBuffer: 40 * 1024 * 1024, timeout: 45000
+    });
+    const buf = r.stdout;
+    if (!buf || buf.length < 64) return null;
+    const w = buf.readUInt32LE(0);
+    const h = buf.readUInt32LE(4);
+    const need = w * h * 4;
+    const off = buf.length >= 16 + need ? 16 : 12;
+    if (buf.length < off + need) return null;
+    const x1 = Math.max(0, Math.round(b.x1));
+    const y1 = Math.max(0, Math.round(b.y1));
+    const x2 = Math.min(w, Math.round(b.x2));
+    const y2 = Math.min(h, Math.round(b.y2));
+    let blue = 0;
+    let tot = 0;
+    for (let y = y1; y < y2; y += 2) {
+      for (let x = x1; x < x2; x += 2) {
+        const q = off + (y * w + x) * 4;
+        const rr = buf[q], gg = buf[q + 1], bb = buf[q + 2];
+        tot++;
+        if (bb > 200 && rr < 60 && gg > 100 && gg < 170) blue++;
+      }
+    }
+    return tot ? blue / tot : null;
+  } catch (e) {
+    return null;
+  }
 }
 
 function reactionFromText(xml) {
@@ -331,8 +413,167 @@ async function openPost(deviceId, url, expectedAuthor, expectedText) {
   return { xml, target: { button: null, author: '' } };
 }
 
+// Like fiable: ubica la barra por "Comentar", mide el icono en el mismo
+// instante y confirma por color. Sirve para cualquier cuenta o telefono.
+// Localiza el Like de la publicacion cuyo menu "Mas opciones..." pertenece al
+// autor esperado. Ese menu es unico por post y trae el nombre del autor, asi
+// que no se puede confundir con un anuncio ni con otro post del feed.
+function findLikeByAuthor(xml, author, expectedText, size) {
+  const want = plain(author);
+  if (!want) return null;
+  const list = ui.nodes(xml);
+  const wantText = plain(expectedText).slice(0, 40);
+  for (let i = 0; i < list.length; i++) {
+    const lab = ui.label(list[i]);
+    const a = authorFromLabel(lab);
+    if (!a || plain(a) !== want) continue;
+    const mb = ui.bounds(list[i]);
+    if (!mb) continue;
+    let textOk = !wantText;
+    for (let k = i + 1; k < list.length; k++) {
+      const kb = ui.bounds(list[k]);
+      if (!kb) continue;
+      if (kb.y1 < mb.y1) continue;
+      if (kb.y1 - mb.y1 > 1800) break;
+      if (!textOk && plain(ui.label(list[k])).includes(wantText)) textOk = true;
+      const l2 = (ui.desc(list[k]) + ' ' + ui.label(list[k])).trim();
+      if (!/^(Comentar|Comment)\b/i.test(l2)) continue;
+      const cb = ui.bounds(list[k]);
+      if (!cb || cb.y1 < mb.y2) continue;
+      if (size && size.h && (cb.y1 < size.h * 0.05 || cb.y2 > size.h * 0.999)) continue;
+      const left = buttonLeftOfComment(list, k);
+      if (left) {
+        return { bounds: ui.bounds(left), comment: list[k], marker: list[i], textOk };
+      }
+    }
+  }
+  return null;
+}
+
+async function applyLikeReliable(deviceId, postUrl, expectedAuthor, expectedText) {
+  const author = String(expectedAuthor || '');
+  const xml0 = await ui.dump(deviceId, 'like-pre');
+  const b0 = ui.detectBlock(xml0);
+  if (b0) return { status: 'skip', reaction: 'Like', author, detail: b0.text, block: b0.kind };
+
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    await ui.launchUrl(deviceId, postUrl);
+
+    // 1) Esperar a que el post aparezca (sondeo, sin espera fija).
+    let xml = null;
+    let size = null;
+    let anchor = null;
+    for (let k = 0; k < 9 && !anchor; k++) {
+      await sleep(2200);
+      await ui.dismissSystemDialog(deviceId);
+      xml = await ui.dump(deviceId, 'like-open' + attempt + '-' + k);
+      size = displaySize(xml) || await ui.screenSize(deviceId);
+      const blockK = ui.detectBlock(xml);
+      if (blockK) return { status: 'skip', reaction: 'Like', author, detail: blockK.text, block: blockK.kind };
+      anchor = findAnchorNode(xml, expectedText, author);
+    }
+    if (!anchor) continue; // no se ve el post: se reabre el enlace
+
+    // 2) Bajar hasta que la barra de acciones quede visible. Si el ancla del
+    // autor ya salio de pantalla (posts con album), se toma la primera barra
+    // visible: es la del mismo post porque venimos de su encabezado.
+    let found = null;
+    let sawAnchor = false;
+    for (let s = 0; s < 8 && !found; s++) {
+      if (findAnchorNode(xml, expectedText, author)) sawAnchor = true;
+      found = findLikeByAuthor(xml, author, expectedText, size);
+      if (!found && sawAnchor) {
+        const fb = findLikeButton(xml, size, 0);
+        if (fb && fb.bounds) found = { bounds: fb.bounds };
+      }
+      if (found) break;
+      await ui.swipe(deviceId, size.w / 2, size.h * 0.78, size.w / 2, size.h * 0.42, 380);
+      await sleep(800);
+      xml = await ui.dump(deviceId, 'like-scroll' + attempt + '-' + s);
+      size = displaySize(xml) || size;
+    }
+    if (!found) continue;
+
+    const blue0 = await likeIsBlue(deviceId, found.bounds);
+    if (blue0 != null && blue0 > 0.04) {
+      return { status: 'already', reaction: 'Like', author, detail: 'ya tenia Like (icono azul)' };
+    }
+
+    const cx = (found.bounds.x1 + found.bounds.x2) / 2;
+    const cy = (found.bounds.y1 + found.bounds.y2) / 2;
+    await ui.tap(deviceId, cx, cy);
+    await sleep(2600);
+
+    const after = await ui.dump(deviceId, 'like-check');
+    const byAuthor2 = findLikeByAuthor(after, author, expectedText, size);
+    let target2 = byAuthor2;
+    if (!target2) {
+      // El ancla ya salio de pantalla tras bajar: se usa la barra visible.
+      const fb2 = findLikeButton(after, size, 0);
+      if (fb2 && fb2.bounds) target2 = { bounds: fb2.bounds };
+    }
+    if (target2) {
+      const blue1 = await likeIsBlue(deviceId, target2.bounds);
+      if (blue1 != null && blue1 > 0.04) {
+        return { status: 'ok', reaction: 'Like', author, detail: 'Like aplicada (icono azul)' };
+      }
+    }
+    if (reactionFromText(after) === 'Like') {
+      return { status: 'ok', reaction: 'Like', author, detail: 'Like aplicada' };
+    }
+  }
+  return { status: 'unverified', reaction: 'Like', author, detail: 'Like no confirmada' };
+}
+
+// Reels y videos: el Like es el pulgar sobre el contador de reacciones.
+// Se verifica por el color azul del icono y por el contador.
+function reelCount(xml) {
+  const m = /(\d[\d.,]*)\s+(?:reacciones?|reactions?)/i.exec(ui.texts(xml).join(' '));
+  return m ? Number(m[1].replace(/[.,]/g, '')) : null;
+}
+
+async function applyReelLike(deviceId, postUrl, expectedAuthor) {
+  const author = String(expectedAuthor || '');
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    await ui.launchUrl(deviceId, postUrl);
+    await sleep(6000);
+    await ui.dismissSystemDialog(deviceId);
+    let xml = null;
+    let node = null;
+    for (let k = 0; k < 6 && !node; k++) {
+      await sleep(1800);
+      xml = await ui.dump(deviceId, 'reel-' + attempt + '-' + k);
+      node = ui.find(xml, n =>
+        /reacciones?|reactions?/i.test(ui.desc(n) + ' ' + ui.text(n)) && !!ui.bounds(n));
+    }
+    if (!node) continue;
+    const b = ui.bounds(node);
+    const icon = { x1: b.x1, y1: Math.max(0, b.y1 - 120), x2: b.x2, y2: Math.max(1, b.y1 - 10) };
+    const blue0 = await likeIsBlue(deviceId, icon);
+    if (blue0 != null && blue0 > 0.05) {
+      return { status: 'already', reaction: 'Like', author, detail: 'ya tenia Like (icono azul)' };
+    }
+    const before = reelCount(xml);
+    await ui.tap(deviceId, Math.round((b.x1 + b.x2) / 2), b.y1 - 55);
+    await sleep(2600);
+    const blue1 = await likeIsBlue(deviceId, icon);
+    if (blue1 != null && blue1 > 0.05) {
+      return { status: 'ok', reaction: 'Like', author, detail: 'Like aplicada (icono azul)' };
+    }
+    const after = reelCount(await ui.dump(deviceId, 'reel-check' + attempt));
+    if (before != null && after === before + 1) {
+      return { status: 'ok', reaction: 'Like', author, detail: 'Like aplicada (' + before + '->' + after + ')' };
+    }
+  }
+  return { status: 'unverified', reaction: 'Like', author, detail: 'Like no confirmada' };
+}
+
 async function applyReaction(deviceId, postUrl, reactionName, expectedAuthor, expectedText) {
   const reaction = normalizeReaction(reactionName);
+  if (reaction === 'Like' && /\/reel\/|fb\.watch|\/videos\//i.test(postUrl)) {
+    return applyReelLike(deviceId, postUrl, expectedAuthor);
+  }
+  if (reaction === 'Like') return applyLikeReliable(deviceId, postUrl, expectedAuthor, expectedText);
   const { xml, target } = await openPost(deviceId, postUrl, expectedAuthor, expectedText);
 
   if (!target.button) {
@@ -343,6 +584,15 @@ async function applyReaction(deviceId, postUrl, reactionName, expectedAuthor, ex
   }
 
   const author = target.author || '';
+  const btnBounds = ui.bounds(target.button);
+  // Si el icono ya esta azul, la cuenta ya tenia el Like puesto.
+  if (reaction === 'Like') {
+    await sleep(1200);
+    const blue0 = await likeIsBlue(deviceId, btnBounds);
+    if (blue0 != null && blue0 > 0.04) {
+      return { status: 'already', reaction, author, detail: 'ya tenia ' + reaction + ' (icono azul)' };
+    }
+  }
   const prior = reactionFromText(xml);
   if (prior === reaction) {
     return { status: 'already', reaction, author, detail: `ya tenía ${reaction}` };
@@ -364,6 +614,12 @@ async function applyReaction(deviceId, postUrl, reactionName, expectedAuthor, ex
       if (reaction === 'Like') {
         await ui.tapNode(deviceId, target.button);
         await sleep(2500);
+        if (reaction === 'Like') {
+          const blue1 = await likeIsBlue(deviceId, btnBounds);
+          if (blue1 != null && blue1 > 0.04) {
+            return { status: 'ok', reaction, author, detail: reaction + ' aplicada (icono azul)' };
+          }
+        }
         const afterTap = await ui.dump(deviceId, 'after-tap');
         const textTap = reactionFromText(afterTap);
         const infoTap = targetInfo(afterTap, author, expectedText);
@@ -388,6 +644,12 @@ async function applyReaction(deviceId, postUrl, reactionName, expectedAuthor, ex
     }
     await ui.tapNode(deviceId, option);
     await sleep(2200);
+    if (reaction === 'Like') {
+      const blue2 = await likeIsBlue(deviceId, btnBounds);
+      if (blue2 != null && blue2 > 0.04) {
+        return { status: 'ok', reaction, author, detail: reaction + ' aplicada (icono azul)' };
+      }
+    }
     const after = await ui.dump(deviceId, 'after-react');
     const textState = reactionFromText(after);
     if (textState === reaction) {
