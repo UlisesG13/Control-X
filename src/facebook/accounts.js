@@ -365,19 +365,27 @@ async function switchTo(deviceId, name) {
     await sleep(1200);
     after = await ui.dump(deviceId, 'after-switch2');
   }
-  const loggedOut = /loggedout/i.test(fg.activity) ||
+  // .LogoutActivity = la cuenta pide contraseña: se omite y se vuelve a la
+  // cuenta inicial. Nunca se intenta escribir contraseñas.
+  const loggedOut = /logout|loggedout|login/i.test(fg.activity) ||
     !!ui.find(after, n => /^(Use another profile|Create new account|Usar otro perfil|Crear cuenta nueva)$/i.test(ui.label(n)));
   if (loggedOut) {
     return { ok: false, current: '', error: 'sesión caducada, se omite', block: 'session', loggedOut: true };
   }
 
+  // La app tarda en refrescar la identidad: se verifica varias veces.
   let now = '';
-  try { now = await currentAccount(deviceId); } catch (e) { now = ''; }
-  if (!now) {
+  for (let k = 0; k < 3; k++) {
     try {
-      await ui.resetToFeed(deviceId);
+      if (k > 0) {
+        await ui.resetToFeed(deviceId);
+        await sleep(1600);
+      }
       now = await currentAccount(deviceId);
-    } catch (e) { /* sin verificación */ }
+    } catch (e) {
+      now = '';
+    }
+    if (plain(now) === target) break;
   }
   const ok = plain(now) === target;
   return { ok, current: now, error: ok ? '' : 'no se pudo verificar el cambio' };
@@ -385,6 +393,14 @@ async function switchTo(deviceId, name) {
 
 async function pickFromChooser(deviceId, name) {
   const target = plain(name);
+  // Si la app esta pidiendo contraseña, BACK devuelve al selector de cuentas.
+  try {
+    const fg0 = await ui.foreground(deviceId);
+    if (/logout|loggedout|login/i.test(fg0.activity)) {
+      await ui.back(deviceId);
+      await sleep(1500);
+    }
+  } catch (e) { /* seguimos */ }
   const xml = await ui.dump(deviceId, 'chooser');
   const nodes = ui.findAll(xml, n => plain(stripNotifications(ui.label(n))) === target);
   const node = nodes.find(n => ui.clickable(n)) || nodes[0];
@@ -401,12 +417,61 @@ async function pickFromChooser(deviceId, name) {
   }
 }
 
+// Respaldo: desde la pantalla de contraseña, volver al selector y probar
+// otras cuentas hasta que una abra la app sin pedir contraseña.
+// Respaldo: relanzar la app, entrar al selector de perfiles y probar
+// cuentas hasta que una abra el feed sin pedir contraseña.
+// Respaldo: cerrar la app, reabrirla en el selector y entrar con OTRA
+// cuenta (la que pedia contraseña queda descartada).
+async function recoverAny(deviceId, skipName) {
+  const { adbText } = require('../core/adb');
+  const skip = plain(skipName || '');
+  const launch = async () => {
+    try {
+      await adbText(['-s', deviceId, 'shell', 'am', 'force-stop', 'com.facebook.katana']);
+    } catch (e) {}
+    await sleep(1500);
+    try {
+      await adbText(['-s', deviceId, 'shell', 'am', 'start', '-n', 'com.facebook.katana/.LoginActivity']);
+    } catch (e) {}
+    await sleep(9000);
+    try { await ui.dismissSystemDialog(deviceId); } catch (e) {}
+  };
+  try {
+    await launch();
+    const fg0 = await ui.foreground(deviceId);
+    if (/FbMainTabActivity|ImmersiveActivity/i.test(fg0.activity)) {
+      try { return await currentAccount(deviceId); } catch (e) { return ''; }
+    }
+    for (let round = 0; round < 2; round++) {
+      const xml = await ui.dump(deviceId, 'chooser-any' + round);
+      const names = parseAccounts(xml).filter(n => plain(n) !== skip);
+      for (const name of names.slice(0, 8)) {
+        const node = ui.find(xml, n =>
+          ui.clickable(n) && plain(stripNotifications(ui.label(n))) === plain(name));
+        if (!node) continue;
+        await ui.tapNode(deviceId, node);
+        await sleep(5200);
+        try { await ui.dismissSystemDialog(deviceId); } catch (e) {}
+        const fg2 = await ui.foreground(deviceId);
+        if (/FbMainTabActivity|ImmersiveActivity/i.test(fg2.activity)) return name;
+        if (/DeviceBasedLogin|logout|loggedout|login/i.test(fg2.activity)) {
+          await launch();
+          break;
+        }
+      }
+    }
+  } catch (e) { /* sin recuperacion */ }
+  return '';
+}
+
 async function ensureForeground(deviceId) {
   const fg = await ui.foreground(deviceId);
   if (fg.pkg !== 'com.facebook.katana') await ui.bringFront(deviceId);
 }
 
 module.exports = {
+  recoverAny,
   plain,
   stripNotifications,
   menuOpened,

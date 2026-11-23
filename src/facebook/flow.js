@@ -50,7 +50,12 @@ async function runFacebookLoop(deviceId, opts, ctx) {
   const version = await ui.appVersion(deviceId);
 
   const resolved = await resolveFacebookUrl(postUrl);
-  const openUrl = resolved.url || postUrl;
+  // La app de Facebook ignora story.php y cae al feed; el enlace share si
+  // abre la publicacion. Se abre con el original y se ancla con autor/texto.
+  // La app respeta mejor el enlace original (m.facebook, fb.watch, share).
+  // story.php y la URL canonica a veces caen al feed; el resolver se usa
+  // solo para autor/texto.
+  const openUrl = postUrl || resolved.url;
   const expectedAuthor = String(o.author || resolved.author || '').trim();
   const expectedText = String(o.text || resolved.text || '').trim();
 
@@ -146,13 +151,22 @@ async function runFacebookLoop(deviceId, opts, ctx) {
       log('warn', `${where}: ${detail}`);
 
       if (sw.loggedOut || (block && block.kind === 'session')) {
+        let backTo = '';
         const recovered = await accounts.pickFromChooser(deviceId, initialAccount).catch(() => false);
-        if (!recovered) {
+        if (recovered) {
+          backTo = initialAccount;
+        } else {
+          // La cuenta inicial tambien puede pedir contraseña: se prueba el
+          // selector completo y se sigue con la primera que abra sin pedirla.
+          const any = await accounts.recoverAny(deviceId, name).catch(() => '');
+          if (any) backTo = any;
+        }
+        if (!backTo) {
           stoppedFlag = true;
-          log('err', `Sesión cerrada y no se pudo volver a ${initialAccount}; se detiene el equipo`);
+          log('err', 'No se pudo recuperar una cuenta valida; se detiene el equipo');
           break;
         }
-        log('warn', `Sesión de ${name} caducada; vuelto a ${initialAccount}`);
+        log('warn', `Sesión de ${name} caducada; vuelto a ${backTo}`);
         consecutiveBlocks = 0;
         await ui.resetToFeed(deviceId);
         continue;
@@ -174,6 +188,12 @@ async function runFacebookLoop(deviceId, opts, ctx) {
 
     consecutiveBlocks = 0;
     setState('run', `${where}: abriendo publicación.`);
+    // Volver al feed antes de abrir el enlace: tras el cambio de cuenta la app
+    // puede quedar en el perfil y el enlace share abre otra cosa.
+    try {
+      await ui.resetToFeed(deviceId);
+      await sleep(1200);
+    } catch (e) { /* se intenta igual */ }
 
     let res;
     try {
