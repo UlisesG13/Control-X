@@ -570,7 +570,7 @@ async function applyReelLike(deviceId, postUrl, expectedAuthor) {
 
 async function applyReaction(deviceId, postUrl, reactionName, expectedAuthor, expectedText) {
   const reaction = normalizeReaction(reactionName);
-  if (reaction === 'Like' && /\/reel\/|fb\.watch|\/videos\//i.test(postUrl)) {
+  if (reaction === 'Like' && /\/reel\/|fb\.watch|\/videos\/|share\/v\//i.test(postUrl)) {
     return applyReelLike(deviceId, postUrl, expectedAuthor);
   }
   if (reaction === 'Like') return applyLikeReliable(deviceId, postUrl, expectedAuthor, expectedText);
