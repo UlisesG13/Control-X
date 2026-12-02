@@ -180,11 +180,20 @@ function ffBarContains(xml, needle) {
 
 // `adb shell input text` pierde caracteres si se envía la URL de golpe.
 // Se escribe carácter a carácter con una pausa corta: es más lento pero fiable.
-async function ffTypeText(deviceId, text) {
+async function ffTypeText(deviceId, text, opts) {
   const s = String(text);
-  // Un carácter por llamada: los bloques de 8 perdían caracteres y dejaban
-  // URLs corruptas (x.com/usuario/ta... -> "Not found"). Es más lento, pero
-  // es la única forma fiable con `input text` en estos móviles.
+  const charByChar = !!(opts && opts.charByChar);
+  if (!charByChar) {
+    // Un solo envio: en la mayoria de los equipos entra completo y ahorra
+    // ~20-25 s por navegacion. La verificacion de la barra en ffNavigate
+    // decide si hay que repetir; el reintento ya va caracter por caracter.
+    await ffAdb(deviceId, ['shell', 'input', 'text', s]);
+    await sleep(300);
+    return;
+  }
+  // Un caracter por llamada: los bloques de 8 perdian caracteres y dejaban
+  // URLs corruptas (x.com/usuario/ta... -> "Not found"). Es el modo lento
+  // pero fiable, solo para reintentos.
   for (let i = 0; i < s.length; i++) {
     throwIfStopped();
     await ffAdb(deviceId, ['shell', 'input', 'text', s[i]]);
@@ -277,7 +286,7 @@ async function ffNavigate(deviceId, url) {
     await ffClearUrl(deviceId);
     await ffFocusUrl(deviceId); // el borrado puede quitar el foco
 
-    await ffTypeText(deviceId, typed);
+    await ffTypeText(deviceId, typed, { charByChar: attempt > 1 });
     await sleepStop(400);
 
     // Antes de pulsar ENTER: si la barra no tiene el texto esperado, no se
