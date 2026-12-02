@@ -15,8 +15,8 @@ const MAX_BATCH = Number(process.env.CX_X_BATCH || 6);
 const CONC_FIREFOX = Number(process.env.CX_X_CONC_FIREFOX || 18);
 const CONC_BRAVE = Number(process.env.CX_X_CONC_BRAVE || 16);
 
-const PACE_FF = { accountMin: 400, accountMax: 1200, browserMin: 800, browserMax: 2000, startJitter: 300 };
-const PACE_BR = { accountMin: 500, accountMax: 1500, browserMin: 1000, browserMax: 2500, startJitter: 300 };
+const PACE_FF = { accountMin: 1200, accountMax: 3000, browserMin: 1200, browserMax: 2600, startJitter: 400 };
+const PACE_BR = { accountMin: 1500, accountMax: 3500, browserMin: 1500, browserMax: 3000, startJitter: 400 };
 
 async function runPass(browser, posts, conc, pace) {
   const devs = await devicesPlatform('x');

@@ -30,7 +30,9 @@ function skipError(kind) {
       ? 'sesión caducada, se omite'
       : kind === 'cloudflare'
         ? 'verificación de seguridad pendiente (Cloudflare), se omite'
-        : 'suspendida, se omite';
+        : kind === 'captcha'
+          ? 'captcha de verificación humana, se omite'
+          : 'suspendida, se omite';
   const e = new Error(msg);
   e.skip = true;
   e.kind = kind || 'suspended';

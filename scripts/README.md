@@ -99,6 +99,26 @@ Ejemplo de `fb-queue.json`:
 Ambos runners escriben en `scripts/runner.log` (se agrega, no se borra).
 Los errores de cada ciclo se registran y el runner sigue funcionando.
 
+## Detección en Brave (captcha)
+
+X pide captcha cuando ve señales de bot. La principal era que los Likes se
+daban con `element.click()` desde JavaScript: el evento llega con
+`isTrusted=false` y X lo registra como automatización. Ahora:
+
+- Todos los toques (Like, menú de cuenta, cambiar de cuenta, buscador) se
+  hacen con `Input.dispatchTouchEvent` de CDP: eventos reales del sistema,
+  iguales a un dedo. Verificado en equipo real.
+- El texto del buscador se escribe con `Input.insertText` (escritura real),
+  no con `value = ...` ni eventos falsos.
+- Antes de cada toque hay una pausa aleatoria (0,5–1,4 s) y el cambio de
+  cuenta mantiene pausas de 1,2–3,5 s (antes 0,4–1,5 s: demasiado rápido).
+- Si aun así aparece captcha o "actividad automatizada", la cuenta se **omite**
+  con el motivo "captcha de verificación humana". No se insiste ni se cierra
+  sesión: insistir empeora el bloqueo.
+
+Esto entra en vigor al reiniciar el puente (`iniciar.bat`).
+
+
 ## Conteo y rendimiento (Facebook)
 
 Cómo se cuentan los Likes (para que el número sea el real):

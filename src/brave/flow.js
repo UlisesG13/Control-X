@@ -9,7 +9,7 @@ const {
   X_URL, ACCOUNTS_URL
 } = require('../core/config');
 const { classifySuspension } = require('../core/suspension');
-const { detectSuspensionBrave, detectBraveBlock } = require('./accounts');
+const { detectSuspensionBrave, detectBraveBlock, detectBraveCaptcha } = require('./accounts');
 const HOME_STATE_JS = `(() => JSON.stringify({
   href: location.href,
   ready: document.readyState,
@@ -52,9 +52,18 @@ const LIKE_LAST_JS = `(() => {
   const l = a.querySelector('[data-testid="like"]');
   if (!l) return JSON.stringify({ ok: false, reason: 'sin_boton_like', text, time });
   const before = l.getAttribute('aria-label') || '';
-  l.setAttribute('data-xprobe', '1');
-  l.click();
-  return JSON.stringify({ ok: true, already: false, before, text, time });
+  // Solo se calcula el punto: el clic lo hace el nodo con un toque real
+  // (Input.dispatchTouchEvent). Un l.click() llega con isTrusted=false y X
+  // lo usa como senal de bot.
+  l.scrollIntoView({ block: 'center', inline: 'center' });
+  const c = l.getBoundingClientRect();
+  if (!c || c.width <= 0 || c.height <= 0) {
+    return JSON.stringify({ ok: false, reason: 'like_fuera_de_vista', text, time });
+  }
+  return JSON.stringify({
+    ok: true, already: false, before, text, time,
+    x: c.left + c.width / 2, y: c.top + c.height / 2
+  });
 })()`;
 
 async function runProfileLoop(cdp, sid, opts, ctx) {
@@ -93,6 +102,50 @@ async function runProfileLoop(cdp, sid, opts, ctx) {
     return null;
   };
 
+  const rnd = (a, b) => a + Math.random() * (b - a);
+
+  // Toque con eventos REALES de entrada (isTrusted=true), como un dedo.
+  // Los clics por JS (element.click) llegan con isTrusted=false: X los usa
+  // como senal de bot y saca captcha. Aqui se toca el punto con CDP.
+  const tapPoint = async (x, y) => {
+    const px = Math.round(x), py = Math.round(y);
+    // Pausa antes de tocar: el Like no se dispara en el mismo instante en que
+    // se lee la pantalla.
+    await sleep(rnd(500, 1400));
+    try {
+      // Toque nativo (touch). No se envian eventos de raton en un telefono:
+      // un mousemove en una pagina movil tambien es una senal rara.
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: [{ x: px, y: py, radiusX: 2, radiusY: 2, force: 1 }]
+      }, sid, 8000);
+      await sleep(rnd(45, 95));
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }, sid, 8000);
+      return true;
+    } catch (e) {
+      // Respaldo: raton (tambien trusted).
+      try {
+        await cdp.send('Input.dispatchMouseEvent', {
+          type: 'mousePressed', x: px, y: py, button: 'left', clickCount: 1
+        }, sid, 8000);
+        await sleep(rnd(45, 95));
+        await cdp.send('Input.dispatchMouseEvent', {
+          type: 'mouseReleased', x: px, y: py, button: 'left', clickCount: 1
+        }, sid, 8000);
+        return true;
+      } catch (e2) { return false; }
+    }
+  };
+
+  // Toca el centro del elemento que devuelve la expresion {ok,x,y}.
+  const tapRect = async expr => {
+    let r = null;
+    try { r = await evalJson(expr); } catch (e) { return { ok: false, reason: e.message }; }
+    if (!r || !r.ok) return r || { ok: false };
+    const tapped = await tapPoint(r.x, r.y);
+    return { ...r, tapped };
+  };
+
   const navigate = async (url, timeout = 60000) => {
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
@@ -126,13 +179,15 @@ async function runProfileLoop(cdp, sid, opts, ctx) {
   };
 
   const readCurrentOnce = async () => {
-    const opened = await cdp.evaluate(sid, `(() => {
+    const box = await tapRect(`(() => {
       const b = document.querySelector('[data-testid="DashButton_ProfileIcon_Link"]');
-      if (!b) return false;
-      b.click();
-      return true;
+      if (!b) return JSON.stringify({ ok: false });
+      b.scrollIntoView({ block: 'center' });
+      const c = b.getBoundingClientRect();
+      if (!c || c.width <= 0 || c.height <= 0) return JSON.stringify({ ok: false });
+      return JSON.stringify({ ok: true, x: c.left + c.width / 2, y: c.top + c.height / 2 });
     })()`);
-    if (!opened) {
+    if (!box.ok) {
       const b = await detectBraveBlock(cdp, sid);
       if (b) throw skipError(b.kind);
       throw new Error('No encontré el menú de cuenta');
@@ -151,13 +206,14 @@ async function runProfileLoop(cdp, sid, opts, ctx) {
       })()`);
       if (st.handle && st.handle !== 'unknown') break;
     }
-    try {
-      await cdp.evaluate(sid, `(() => {
-        const b = document.querySelector('[data-testid="DashButton_ProfileIcon_Link"]');
-        if (b) b.click();
-        return true;
-      })()`);
-    } catch (e) { /* ignorar */ }
+    // Cerrar el menu: mismo boton de perfil, con toque real.
+    await tapRect(`(() => {
+      const b = document.querySelector('[data-testid="DashButton_ProfileIcon_Link"]');
+      if (!b) return JSON.stringify({ ok: false });
+      const c = b.getBoundingClientRect();
+      if (!c || c.width <= 0) return JSON.stringify({ ok: false });
+      return JSON.stringify({ ok: true, x: c.left + c.width / 2, y: c.top + c.height / 2 });
+    })()`).catch(() => {});
     await sleep(500);
     if (!st.handle || st.handle === 'unknown') {
       const b = await detectBraveBlock(cdp, sid);
@@ -203,24 +259,28 @@ async function runProfileLoop(cdp, sid, opts, ctx) {
   };
 
   const switchTo = async handle => {
-    const r = await cdp.evaluate(sid, `(() => {
+    const r = await tapRect(`(() => {
       const b = [...document.querySelectorAll('button[aria-label^="Switch to @"]')]
         .find(x => x.getAttribute('aria-label') === 'Switch to @${handle}');
-      if (!b) return 'NO_BUTTON';
-      b.click();
-      return 'ok';
+      if (!b) return JSON.stringify({ ok: false });
+      b.scrollIntoView({ block: 'center' });
+      const c = b.getBoundingClientRect();
+      if (!c || c.width <= 0 || c.height <= 0) return JSON.stringify({ ok: false });
+      return JSON.stringify({ ok: true, x: c.left + c.width / 2, y: c.top + c.height / 2 });
     })()`);
-    if (r !== 'ok') {
-      // Variante de X sin botones "Switch to @": la fila es un div. Un clic
+    if (!r.ok || r.tapped === false) {
+      // Variante de X sin botones "Switch to @": la fila es un div. Un toque
       // en el texto @handle dispara el cambio igualmente.
-      const ok2 = await cdp.evaluate(sid, `(() => {
+      const r2 = await tapRect(`(() => {
         const leaf = [...document.querySelectorAll('*')].find(e =>
           e.children.length === 0 && e.textContent.trim() === '@${handle}');
-        if (!leaf) return false;
-        leaf.click();
-        return true;
+        if (!leaf) return JSON.stringify({ ok: false });
+        leaf.scrollIntoView({ block: 'center' });
+        const c = leaf.getBoundingClientRect();
+        if (!c || c.width <= 0 || c.height <= 0) return JSON.stringify({ ok: false });
+        return JSON.stringify({ ok: true, x: c.left + c.width / 2, y: c.top + c.height / 2 });
       })()`);
-      if (!ok2) throw new Error('No encontré @' + handle + ' en la lista');
+      if (!r2.ok || r2.tapped === false) throw new Error('No encontré @' + handle + ' en la lista');
     }
     const st = await poll(HOME_STATE_JS,
       s => /x\.com\/home/.test(s.href) && s.ready === 'complete' && s.menu, 30000);
@@ -234,19 +294,17 @@ async function runProfileLoop(cdp, sid, opts, ctx) {
     await gotoHome();
     const susHome = await detectSuspensionBrave(cdp, sid);
     if (susHome) throw skipError(susHome.kind);
-    const set = await cdp.evaluate(sid, `(() => {
-      const inp = document.querySelector('[data-testid="SearchBox_Search_Input"]');
-      if (!inp) return 'NO_INPUT';
-      inp.focus();
-      const proto = window.HTMLInputElement && HTMLInputElement.prototype;
-      const desc = proto && Object.getOwnPropertyDescriptor(proto, 'value');
-      if (desc && desc.set) desc.set.call(inp, ${JSON.stringify(profile)});
-      else inp.value = ${JSON.stringify(profile)};
-      inp.dispatchEvent(new Event('input', { bubbles: true }));
-      inp.dispatchEvent(new Event('change', { bubbles: true }));
-      return 'ok';
+    const box = await tapRect(`(() => {
+      const i = document.querySelector('[data-testid="SearchBox_Search_Input"]');
+      if (!i) return JSON.stringify({ ok: false });
+      i.scrollIntoView({ block: 'center' });
+      const c = i.getBoundingClientRect();
+      if (!c || c.width <= 0 || c.height <= 0) return JSON.stringify({ ok: false });
+      return JSON.stringify({ ok: true, x: c.left + c.width / 2, y: c.top + c.height / 2 });
     })()`);
-    if (set !== 'ok') throw new Error('No encontré el buscador de X');
+    if (!box.ok) throw new Error('No encontré el buscador de X');
+    // Texto insertado como escritura real (trusted), no con eventos falsos.
+    await cdp.send('Input.insertText', { text: profile }, sid);
 
     await cdp.send('Input.dispatchKeyEvent', {
       type: 'keyDown', key: 'Enter', code: 'Enter',
@@ -260,13 +318,17 @@ async function runProfileLoop(cdp, sid, opts, ctx) {
     let clicked = false;
     for (let i = 0; i < 25 && !clicked; i++) {
       await sleep(700);
-      clicked = await cdp.evaluate(sid, `(() => {
+      const r = await tapRect(`(() => {
         const main = document.querySelector('main') || document;
         const links = [...main.querySelectorAll('a[href="/${profile}"]')];
-        if (!links.length) return false;
-        links[0].click();
-        return true;
+        if (!links.length) return JSON.stringify({ ok: false });
+        const a = links[0];
+        a.scrollIntoView({ block: 'center' });
+        const c = a.getBoundingClientRect();
+        if (!c || c.width <= 0 || c.height <= 0) return JSON.stringify({ ok: false });
+        return JSON.stringify({ ok: true, x: c.left + c.width / 2, y: c.top + c.height / 2 });
       })()`);
+      clicked = !!(r && r.ok && r.tapped !== false);
     }
     if (!clicked) throw new Error('Sin resultado exacto para @' + profile + ' en el buscador de X');
 
@@ -440,6 +502,9 @@ async function runProfileLoop(cdp, sid, opts, ctx) {
       // ("Your account is suspended"), no en el perfil que se visita.
       const susHome = await detectSuspensionBrave(cdp, sid);
       if (susHome) throw skipError(susHome.kind);
+      // Captcha de verificacion humana: se omite la cuenta sin insistir
+      // (insistir empeora el bloqueo y acaba pidiendo cerrar sesion).
+      if (await detectBraveCaptcha(cdp, sid)) throw skipError('captcha');
 
       let detail = '';
       if (posts.length) {
@@ -459,6 +524,7 @@ async function runProfileLoop(cdp, sid, opts, ctx) {
             // Mejora 3: suspensión antes de tocar el Like.
             const sus = await detectSuspensionBrave(cdp, sid);
             if (sus) throw skipError(sus.kind);
+            if (await detectBraveCaptcha(cdp, sid)) throw skipError('captcha');
 
             state(`${prefix}: Like a la publicación${ptag}.`);
             throwIfStopped();
@@ -473,8 +539,24 @@ async function runProfileLoop(cdp, sid, opts, ctx) {
             if (like.already) {
               note('ok', `${prefix}${ptag}: ya tenía Like (${detail})`);
             } else {
-              await sleep(2500);
-              const v = await verifyLike(like.time);
+              // Toque real en el boton (no l.click(): eso lleva isTrusted=false).
+              const tapped = await tapPoint(like.x, like.y);
+              if (!tapped) throw new Error('No pude tocar el botón de Like');
+              // Pausa humana antes de comprobar.
+              await sleep(rnd(1200, 2200));
+              let v = await verifyLike(like.time);
+              if (v && v.found && !v.liked) {
+                // El toque no registro: se prueba el raton (otra via trusted).
+                await cdp.send('Input.dispatchMouseEvent', {
+                  type: 'mousePressed', x: Math.round(like.x), y: Math.round(like.y), button: 'left', clickCount: 1
+                }, sid).catch(() => {});
+                await sleep(rnd(45, 95));
+                await cdp.send('Input.dispatchMouseEvent', {
+                  type: 'mouseReleased', x: Math.round(like.x), y: Math.round(like.y), button: 'left', clickCount: 1
+                }, sid).catch(() => {});
+                await sleep(rnd(900, 1500));
+                v = await verifyLike(like.time);
+              }
               if (!v || !v.found || !v.liked) {
                 const susToast = v && v.toast ? classifySuspension(v.toast) : null;
                 if (susToast) throw skipError(susToast.kind);
@@ -503,6 +585,7 @@ async function runProfileLoop(cdp, sid, opts, ctx) {
         // Mejora 3: suspensión justo después de abrir el perfil y ANTES del Like.
         const sus = await detectSuspensionBrave(cdp, sid);
         if (sus) throw skipError(sus.kind);
+        if (await detectBraveCaptcha(cdp, sid)) throw skipError('captcha');
 
         state(`${prefix}: Like a la última publicación.`);
         throwIfStopped();
@@ -517,8 +600,22 @@ async function runProfileLoop(cdp, sid, opts, ctx) {
         if (like.already) {
           note('ok', `${prefix}: ya tenía Like (${detail})`);
         } else {
-          await sleep(2500);
-          const v = await verifyLike(like.time);
+          // Toque real, igual que en los lotes con URL.
+          const tapped = await tapPoint(like.x, like.y);
+          if (!tapped) throw new Error('No pude tocar el botón de Like');
+          await sleep(rnd(1200, 2200));
+          let v = await verifyLike(like.time);
+          if (v && v.found && !v.liked) {
+            await cdp.send('Input.dispatchMouseEvent', {
+              type: 'mousePressed', x: Math.round(like.x), y: Math.round(like.y), button: 'left', clickCount: 1
+            }, sid).catch(() => {});
+            await sleep(rnd(45, 95));
+            await cdp.send('Input.dispatchMouseEvent', {
+              type: 'mouseReleased', x: Math.round(like.x), y: Math.round(like.y), button: 'left', clickCount: 1
+            }, sid).catch(() => {});
+            await sleep(rnd(900, 1500));
+            v = await verifyLike(like.time);
+          }
           if (!v || !v.found || !v.liked) {
             const susToast = v && v.toast ? classifySuspension(v.toast) : null;
             if (susToast) throw skipError(susToast.kind);
