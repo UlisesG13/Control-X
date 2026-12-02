@@ -196,7 +196,7 @@ async function runBatch(action, deviceIds, concurrency, opts) {
         ? ['facebook']
         : ((opts && Array.isArray(opts.browsers)) ? opts.browsers.slice() : null),
       // Cuentas concretas que se usaron (leidas del navegador en vivo).
-      accounts: accountStats.slice(0, 2000),
+      accounts: accountStats.slice(0, 600),
       devices: devices.map(d => ({ id: d.deviceId, no: d.no })),
       total: state.total,
       done: state.done,
