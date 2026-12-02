@@ -39,10 +39,15 @@ Variables de entorno opcionales:
 | `CX_X_CONC_FIREFOX` | `18` | equipos en paralelo (Firefox) |
 | `CX_X_CONC_BRAVE` | `16` | equipos en paralelo (Brave) |
 | `CX_X_DEVICES` | `1-20` | equipos de X |
-| `CX_X_PROFILE` | *(vacío)* | @cuenta para el modo "última publicación" (sin URLs) |
+| `CX_X_PROFILE` | *(vacío)* | solo para "última publicación", no para lotes con URL |
 
-Con URLs de publicaciones no hace falta ningún `@` fijo: sirve cualquier
-cuenta que esté con sesión iniciada en los navegadores.
+**X no guarda perfiles fijos.** Las cuentas se leen del selector de cada
+navegador en cada corrida: si banean una cuenta y ponen otra, el lote usa la
+nueva sin cambiar nada. El informe (`/api/history`) guarda las cuentas reales
+de cada corrida (`accounts`), no una lista configurada.
+
+`CX_X_PROFILE` existe únicamente para el modo antiguo "Like a la última
+publicación de @cuenta" cuando no hay URLs; en los lotes normales va vacío.
 
 Ejemplo de `x-queue.json`:
 

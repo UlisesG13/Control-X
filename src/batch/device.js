@@ -330,11 +330,18 @@ async function doDevice(dev, action, slot, opts) {
 
 // Une el resultado de Brave y Firefox en un solo resumen por dispositivo.
 function combineDeviceResults(parts, expected) {
-  if (parts.length === 1 && expected === 1) return parts[0].r;
+  if (parts.length === 1 && expected === 1) {
+    const only = parts[0].r;
+    return { ...only, accounts: (only && Array.isArray(only.accounts)) ? only.accounts : [] };
+  }
   let okCount = 0, fail = 0, skipped = 0, ok = parts.length === expected, stopped = false;
   const labels = [];
+  const accounts = [];
   for (const { browser, r } of parts) {
     const name = browser === 'firefox' ? 'Firefox' : (browser === 'facebook' ? 'Facebook' : 'Brave');
+    for (const a of (r && Array.isArray(r.accounts) ? r.accounts : [])) {
+      accounts.push({ browser: name, handle: a.handle, status: a.status });
+    }
     if (r.stopped) {
       stopped = true;
       labels.push(`${name}: detenido`);
@@ -349,7 +356,10 @@ function combineDeviceResults(parts, expected) {
     labels.push(`${expected - parts.length} navegador(es) sin ejecutar`);
     if (state.stop) stopped = true;
   }
-  return { ok: stopped ? false : ok, stopped, okCount, fail, skipped, summary: (stopped ? 'Detenido · ' : '') + labels.join(' · ') };
+  return {
+    ok: stopped ? false : ok, stopped, okCount, fail, skipped, accounts,
+    summary: (stopped ? 'Detenido · ' : '') + labels.join(' · ')
+  };
 }
 
 module.exports = { doDevice, combineDeviceResults };

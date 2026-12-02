@@ -208,7 +208,13 @@ async function runProfileLoopFirefox(deviceId, opts, ctx) {
   const summary = `${ok} OK, ${skipped} omitidas, ${problems.length} fallos de ${order.length}` +
     (posts.length > 1 ? ` (${posts.length} publicaciones por cuenta)` : '') +
     (detail ? ' — ' + detail : '');
-  return { ok: problems.length === 0, okCount: ok, skipped, fail: problems.length, summary };
+  // Cuentas REALES de esta corrida (leidas de Firefox), no de la config.
+  const accounts = order.map(h => {
+    const failed = problems.some(p => p.startsWith('@' + h + ':'));
+    const wasSkipped = skips.some(s => s.startsWith('@' + h + ':'));
+    return { handle: h, status: failed ? 'fail' : (wasSkipped ? 'skip' : 'ok') };
+  });
+  return { ok: problems.length === 0, okCount: ok, skipped, fail: problems.length, summary, accounts };
 }
 
 module.exports = { runProfileLoopFirefox };

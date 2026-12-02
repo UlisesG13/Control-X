@@ -55,6 +55,9 @@ async function runBatch(action, deviceIds, concurrency, opts) {
 
   const queue = devices.slice();
   const startedAt = Date.now();
+  // Cuentas reales observadas en esta corrida (por equipo y navegador).
+  // Se arman en vivo, porque las cuentas cambian cuando banean una.
+  const accountStats = [];
 
   // Espera mientras el lote esté en pausa (se comprueba entre equipos y
   // entre navegadores; nunca corta una cuenta a medias).
@@ -103,7 +106,10 @@ async function runBatch(action, deviceIds, concurrency, opts) {
       } else {
         log('info',
           `#${dev.no} config: ${browsers.join(' + ')}, maxAccounts=${devOpts.maxAccounts || 'todas'}, ` +
-          `perfil=@${devOpts.profile || '(sin perfil)'}, navMode=${devOpts.navMode}` +
+          (devOpts.profile
+            ? `perfil de la publicación=@${devOpts.profile}, `
+            : 'cuentas: las del navegador (rotativas), ') +
+          `navMode=${devOpts.navMode}` +
           (onlyAccounts.length ? `, solo cuentas: ${onlyAccounts.map(h => '@' + h).join(', ')}` : ''),
           { deviceId: dev.deviceId, no: dev.no, platform });
       }
@@ -136,6 +142,10 @@ async function runBatch(action, deviceIds, concurrency, opts) {
       }
 
       const r = combineDeviceResults(parts, browsers.length);
+      for (const a of (r.accounts || [])) {
+        if (!a || !a.handle) continue;
+        accountStats.push({ no: dev.no, browser: a.browser || '', handle: a.handle, status: a.status || '' });
+      }
       state.done++;
       state.skipped += Number(r.skipped || 0);
       state.accountsOk += Number(r.okCount || 0);
@@ -185,6 +195,8 @@ async function runBatch(action, deviceIds, concurrency, opts) {
       browsers: action === 'fbloop'
         ? ['facebook']
         : ((opts && Array.isArray(opts.browsers)) ? opts.browsers.slice() : null),
+      // Cuentas concretas que se usaron (leidas del navegador en vivo).
+      accounts: accountStats.slice(0, 2000),
       devices: devices.map(d => ({ id: d.deviceId, no: d.no })),
       total: state.total,
       done: state.done,

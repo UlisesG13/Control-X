@@ -2,255 +2,216 @@
   "1": {
     "browser": "brave",
     "maxAccounts": 0,
-    "profile": "",
     "navMode": "direct"
   },
   "2": {
     "browser": "firefox",
     "maxAccounts": 0,
-    "profile": "",
     "navMode": "direct"
   },
   "3": {
     "browser": "brave",
     "maxAccounts": 0,
-    "profile": "",
     "navMode": "direct"
   },
   "4": {
     "browser": "firefox",
     "maxAccounts": 0,
-    "profile": "",
     "navMode": "direct"
   },
   "5": {
     "browser": "brave",
     "maxAccounts": 0,
-    "profile": "",
     "navMode": "direct"
   },
   "6": {
     "browser": "firefox",
     "maxAccounts": 0,
-    "profile": "",
     "navMode": "direct"
   },
   "7": {
     "browser": "brave",
     "maxAccounts": 0,
-    "profile": "",
     "navMode": "direct"
   },
   "8": {
     "browser": "firefox",
     "maxAccounts": 0,
-    "profile": "",
     "navMode": "direct"
   },
   "9": {
     "platform": "x",
     "browser": "brave",
     "maxAccounts": 0,
-    "profile": "",
     "navMode": "direct"
   },
   "10": {
     "browser": "firefox",
     "maxAccounts": 0,
-    "profile": "",
     "navMode": "direct"
   },
   "11": {
     "browser": "brave",
     "maxAccounts": 0,
-    "profile": "",
     "navMode": "direct"
   },
   "12": {
     "browser": "firefox",
     "maxAccounts": 0,
-    "profile": "",
     "navMode": "direct"
   },
   "13": {
     "browser": "brave",
     "maxAccounts": 0,
-    "profile": "",
     "navMode": "direct"
   },
   "14": {
     "browser": "firefox",
     "maxAccounts": 0,
-    "profile": "",
     "navMode": "direct"
   },
   "15": {
     "browser": "brave",
     "maxAccounts": 0,
-    "profile": "",
     "navMode": "direct"
   },
   "16": {
     "browser": "firefox",
     "maxAccounts": 0,
-    "profile": "",
     "navMode": "direct"
   },
   "17": {
     "browser": "brave",
     "maxAccounts": 0,
-    "profile": "",
     "navMode": "direct"
   },
   "18": {
     "browser": "firefox",
     "maxAccounts": 0,
-    "profile": "",
     "navMode": "direct"
   },
   "19": {
     "browser": "brave",
     "maxAccounts": 0,
-    "profile": "",
     "navMode": "direct"
   },
   "20": {
     "browser": "firefox",
     "maxAccounts": 0,
-    "profile": "",
     "navMode": "direct"
   },
   "21": {
     "platform": "facebook",
     "browser": "brave",
     "maxAccounts": 0,
-    "profile": "",
     "navMode": "direct"
   },
   "22": {
     "platform": "facebook",
     "browser": "brave",
     "maxAccounts": 0,
-    "profile": "",
     "navMode": "direct"
   },
   "23": {
     "platform": "facebook",
     "browser": "brave",
     "maxAccounts": 0,
-    "profile": "",
     "navMode": "direct"
   },
   "24": {
     "platform": "facebook",
     "browser": "brave",
     "maxAccounts": 0,
-    "profile": "",
     "navMode": "direct"
   },
   "25": {
     "platform": "facebook",
     "browser": "brave",
     "maxAccounts": 0,
-    "profile": "",
     "navMode": "direct"
   },
   "26": {
     "platform": "facebook",
     "browser": "brave",
     "maxAccounts": 0,
-    "profile": "",
     "navMode": "direct"
   },
   "27": {
     "platform": "facebook",
     "browser": "brave",
     "maxAccounts": 0,
-    "profile": "",
     "navMode": "direct"
   },
   "28": {
     "platform": "facebook",
     "browser": "brave",
     "maxAccounts": 0,
-    "profile": "",
     "navMode": "direct"
   },
   "29": {
     "platform": "facebook",
     "browser": "brave",
     "maxAccounts": 0,
-    "profile": "",
     "navMode": "direct"
   },
   "30": {
     "platform": "facebook",
     "browser": "brave",
     "maxAccounts": 0,
-    "profile": "",
     "navMode": "direct"
   },
   "31": {
     "platform": "facebook",
     "browser": "brave",
     "maxAccounts": 0,
-    "profile": "",
     "navMode": "direct"
   },
   "33": {
     "platform": "facebook",
     "browser": "brave",
     "maxAccounts": 0,
-    "profile": "",
     "navMode": "direct"
   },
   "34": {
     "platform": "facebook",
     "browser": "brave",
     "maxAccounts": 0,
-    "profile": "",
     "navMode": "direct"
   },
   "35": {
     "platform": "facebook",
     "browser": "brave",
     "maxAccounts": 0,
-    "profile": "",
     "navMode": "direct"
   },
   "36": {
     "platform": "facebook",
     "browser": "brave",
     "maxAccounts": 0,
-    "profile": "",
     "navMode": "direct"
   },
   "37": {
     "platform": "facebook",
     "browser": "brave",
     "maxAccounts": 0,
-    "profile": "",
     "navMode": "direct"
   },
   "38": {
     "platform": "facebook",
     "browser": "brave",
     "maxAccounts": 0,
-    "profile": "",
     "navMode": "direct"
   },
   "39": {
     "platform": "facebook",
     "browser": "brave",
     "maxAccounts": 0,
-    "profile": "",
     "navMode": "direct"
   },
   "40": {
     "platform": "facebook",
     "browser": "brave",
     "maxAccounts": 0,
-    "profile": "",
     "navMode": "direct"
   },
   "defaults": {
@@ -260,7 +221,6 @@
       "firefox"
     ],
     "maxAccounts": 0,
-    "profile": "",
     "navMode": "direct"
   }
 }

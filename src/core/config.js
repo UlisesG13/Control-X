@@ -47,7 +47,6 @@ const DEFAULT_DEVICE_CFG = {
   platform: 'x',
   browser: 'brave',
   maxAccounts: 0,
-  profile: '',
   navMode: 'direct'
 };
 
@@ -116,8 +115,6 @@ function normalizeDeviceCfg(raw, base) {
     r.browsers != null ? r.browsers : d.browsers,
     [browser]
   );
-  const profile = String(r.profile != null ? r.profile : (d.profile || ''))
-    .trim().replace(/^@/, '');
   const navMode = String(r.navMode != null ? r.navMode : d.navMode).toLowerCase() === 'xsearch'
     ? 'xsearch' : 'direct';
   return {
@@ -125,7 +122,6 @@ function normalizeDeviceCfg(raw, base) {
     browser,
     browsers,
     maxAccounts: normalizeMaxAccounts(r.maxAccounts != null ? r.maxAccounts : d.maxAccounts),
-    profile: /^[A-Za-z0-9_]{1,15}$/.test(profile) ? profile : '',
     navMode
   };
 }
@@ -150,6 +146,9 @@ function loadDevicesConfig() {
 
 // Precedencia: defaults -> campos globales del payload -> devices.json ->
 // config por dispositivo del panel.
+// El perfil NO se configura por dispositivo: las cuentas de X se leen del
+// navegador en cada corrida y cambian cuando banean una cuenta. `profile`
+// solo se acepta en la peticion (modo "ultima publicacion"), nunca guardado.
 function resolveDeviceCfg(dev, opts) {
   const conf = (opts && opts.devicesConfig) || { defaults: DEFAULT_DEVICE_CFG, devices: {} };
   const fileCfg = conf.devices[String(dev.no)] || conf.devices[dev.deviceId] || {};
@@ -163,12 +162,15 @@ function resolveDeviceCfg(dev, opts) {
       ? opts.browsers.slice()
       : (opts.browser ? [opts.browser] : undefined)),
     maxAccounts: opts && opts.maxAccounts,
-    profile: opts && opts.profile,
     navMode: opts && opts.navMode
   };
   const merged = { ...conf.defaults, ...legacy, ...fileCfg, ...panelCfg };
-  if (!merged.profile && opts && opts.profile) merged.profile = opts.profile;
-  return normalizeDeviceCfg(merged, conf.defaults);
+  const cfg = normalizeDeviceCfg(merged, conf.defaults);
+  if (opts && opts.profile) {
+    const pr = String(opts.profile).trim().replace(/^@/, '');
+    cfg.profile = /^[A-Za-z0-9_]{1,15}$/.test(pr) ? pr : '';
+  }
+  return cfg;
 }
 
 module.exports = {

@@ -1538,7 +1538,9 @@
     for (const entry of S.history.slice(0, 20)) {
       const item = h('div', 'hist-item');
       const top = h('div', 'hist-top');
-      top.append(h('b', null, entry.profile ? '@' + entry.profile : 'Publicación'), h('time', null, fmtDate(entry.at)));
+      const accountCount = Array.isArray(entry.accounts) ? entry.accounts.length : 0;
+      const title = accountCount ? 'Lote: ' + accountCount + ' cuentas' : 'Publicación';
+      top.append(h('b', null, title), h('time', null, fmtDate(entry.at)));
       const counts = h('div', 'hist-counts');
       counts.append(
         h('span', 'h-ok', (entry.accountsOk != null ? entry.accountsOk : entry.ok || 0) + ' OK'),
@@ -1671,6 +1673,22 @@
         list.appendChild(row);
       }
       body.appendChild(h('div', 'field-head spaced')).appendChild(h('label', null, 'Por navegador'));
+      body.appendChild(list);
+    }
+
+    // Cuentas reales del lote guardado. Se leen del navegador en cada
+    // corrida: si banean una cuenta y entra otra, aqui sale la nueva.
+    if (isHistory && Array.isArray(entry.accounts) && entry.accounts.length) {
+      const list = h('div', 'report-list');
+      for (const a of entry.accounts.slice(0, 500)) {
+        const row = h('div', 'rr');
+        const label = '#' + a.no + ' ' + (a.browser ? a.browser + ' ' : '') + '@' + a.handle;
+        const st = a.status === 'fail' ? 'fallo' : (a.status === 'skip' ? 'omitida' : 'OK');
+        row.append(h('b', null, st), h('span', null, label));
+        list.appendChild(row);
+      }
+      body.appendChild(h('div', 'field-head spaced'))
+        .appendChild(h('label', null, 'Cuentas usadas (' + entry.accounts.length + ')'));
       body.appendChild(list);
     }
 

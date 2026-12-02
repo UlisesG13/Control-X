@@ -64,14 +64,13 @@ if (!xNos.length && !fbNos.length) {
 }
 
 const conf = {
-  defaults: { platform: 'x', browser: 'brave', maxAccounts: 0, profile: '', navMode: 'direct' }
+  defaults: { platform: 'x', browser: 'brave', maxAccounts: 0, navMode: 'direct' }
 };
 for (const n of xNos) {
   conf[String(n)] = {
     platform: 'x',
     browser: browser(arg('x-browser', 'brave')),
     maxAccounts: 0,
-    profile: '',
     navMode: 'direct'
   };
 }
@@ -80,7 +79,6 @@ for (const n of fbNos) {
     platform: 'facebook',
     browser: browser(arg('fb-browser', 'brave')),
     maxAccounts: Number(arg('fb-accounts', 0)) || 0,
-    profile: '',
     navMode: 'direct'
   };
 }
