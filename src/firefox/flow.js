@@ -11,7 +11,9 @@ const {
   normalizeMaxAccounts, normalizeOnlyAccounts, normalizePace, paceDelay, X_URL
 } = require('../core/config');
 async function runProfileLoopFirefox(deviceId, opts, ctx) {
-  const profile = (opts && opts.profile) || 'GuillermoSRguez';
+  const profile = (opts && opts.profile) || '';
+  // El perfil solo se usa si NO hay URLs de publicaciones (Like a la ultima
+  // publicacion de esa cuenta). Con URLs se puede operar cualquier cuenta.
   const postUrl = (opts && opts.postUrl) || '';
   // Varias publicaciones en la misma sesión de cuenta.
   const posts = [...new Set((Array.isArray(opts && opts.posts) ? opts.posts : [])
@@ -117,6 +119,7 @@ async function runProfileLoopFirefox(deviceId, opts, ctx) {
         if (failedPosts.length) throw new Error('Like incompleto: ' + failedPosts.join('; '));
         ok++;
       } else {
+        if (!profile) throw new Error('Sin URL de publicacion y sin perfil (@usuario): nada que abrir');
         state(`${prefix}: abriendo @${profile}.`);
         await ffOpenLatestPost(deviceId, profile);
         state(`${prefix}: Like a la última publicación.`);

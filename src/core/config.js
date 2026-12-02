@@ -38,7 +38,9 @@ const BRAVE_ACTIVITY = BRAVE_PKG + '/com.google.android.apps.chrome.Main';
 const FIREFOX_PKG = 'org.mozilla.firefox';
 const FIREFOX_ACTIVITY = FIREFOX_PKG + '/.App';
 const PORT_BASE = 9301;
-const MAX_SLOTS = 20;
+// Slots = equipos que pueden trabajar a la vez. Cada slot usa un puerto
+// (9301 + slot). 20 de fabrica; se puede subir con CX_MAX_SLOTS hasta 64.
+const MAX_SLOTS = Math.max(1, Math.min(64, Number(process.env.CX_MAX_SLOTS) || 20));
 const DEVICES_CONF = path.join(ROOT, 'devices.json');
 
 const DEFAULT_DEVICE_CFG = {

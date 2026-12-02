@@ -65,20 +65,41 @@ async function submit(body, tries) {
 }
 
 async function devicesPlatform(platform) {
+  const spec = String(platform === 'facebook'
+    ? (process.env.CX_FB_DEVICES || '21-40')
+    : (process.env.CX_X_DEVICES || '1-20'));
+  const wanted = parseRanges(spec);
   for (let i = 0; i < 20; i++) {
     try {
       const j = await apiGet('/api/devices');
       if (Array.isArray(j.devices)) {
         return j.devices
-          .filter(d => d.configured && (platform === 'facebook'
-            ? (d.no >= 21 && d.no <= 40)
-            : (d.no >= 1 && d.no <= 20)))
+          .filter(d => d.configured && wanted(d.no))
           .sort((a, b) => a.no - b.no);
       }
     } catch (e) { /* reintento */ }
     await sleep(3000);
   }
   return [];
+}
+
+// "21-40,45" -> funcion que dice si un numero entra.
+// Se usa para no depender de un rango fijo al cambiar de PC o de equipos.
+function parseRanges(spec) {
+  const parts = String(spec || '').split(/[,\s]+/).filter(Boolean);
+  const test = [];
+  for (const p of parts) {
+    const m = /^(\d+)\s*-\s*(\d+)$/.exec(p);
+    if (m) {
+      const a = Number(m[1]), b = Number(m[2]);
+      test.push(n => n >= Math.min(a, b) && n <= Math.max(a, b));
+    } else if (/^\d+$/.test(p)) {
+      const n = Number(p);
+      test.push(x => x === n);
+    }
+  }
+  if (!test.length) return () => false;
+  return n => test.some(f => f(Number(n)));
 }
 
 // Lectura de cola tolerante: siempre devuelve un array de strings validos.
@@ -127,6 +148,6 @@ async function logSeq() {
 
 module.exports = {
   ROOT, BASE, LOG_FILE, sleep, log,
-  apiGet, apiPost, waitIdle, submit, devicesPlatform,
+  apiGet, apiPost, waitIdle, submit, devicesPlatform, parseRanges,
   readQueue, writeFileAtomic, readJson, writeJsonAtomic, logSeq
 };

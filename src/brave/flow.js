@@ -58,7 +58,9 @@ const LIKE_LAST_JS = `(() => {
 })()`;
 
 async function runProfileLoop(cdp, sid, opts, ctx) {
-  const profile = (opts && opts.profile) || 'GuillermoSRguez';
+  const profile = (opts && opts.profile) || '';
+  // El perfil solo se usa si NO hay URLs de publicaciones (Like a la ultima
+  // publicacion de esa cuenta). Con URLs se puede operar cualquier cuenta.
   const returnToStart = !opts || opts.returnToStart !== false;
   const maxAccounts = normalizeMaxAccounts(opts && opts.maxAccounts);
   const onlyAccounts = normalizeOnlyAccounts(opts && opts.onlyAccounts);
@@ -494,6 +496,7 @@ async function runProfileLoop(cdp, sid, opts, ctx) {
         }
         if (failedPosts.length) throw new Error('Like incompleto: ' + failedPosts.join('; '));
       } else {
+        if (!profile) throw new Error('Sin URL de publicacion y sin perfil (@usuario): nada que abrir');
         state(`${prefix}: abriendo @${profile}.`);
         await gotoProfile();
 

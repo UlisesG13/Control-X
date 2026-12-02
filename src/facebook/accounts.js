@@ -252,13 +252,17 @@ async function findVisibleAccount(deviceId, name) {
   const target = plain(name);
   const size = await ui.screenSize(deviceId);
   let xml = await ui.dump(deviceId, 'accounts-find');
+  let sig = '';
 
-  for (let attempt = 0; attempt < 6; attempt++) {
+  for (let attempt = 0; attempt < 10; attempt++) {
     const candidates = ui.findAll(xml, n => plain(stripNotifications(ui.label(n))) === target);
     for (const node of candidates) {
       const c = ui.center(node);
       if (c && c.y > size.h * 0.08 && c.y < size.h * 0.92) return { node, xml };
     }
+    const now = contentSig(xml);
+    if (attempt > 0 && now === sig) break; // la lista ya no se mueve
+    sig = now;
     await ui.swipe(deviceId, size.w / 2, size.h * 0.78, size.w / 2, size.h * 0.38, 350);
     await sleep(700);
     xml = await ui.dump(deviceId, 'accounts-scroll');
@@ -323,20 +327,83 @@ async function listAccounts(deviceId) {
     await closeMenu(deviceId);
     return { current, accounts: current ? [current] : [], opened: false };
   }
-  const accounts = parseAccounts(xml);
+  // El selector puede tener mas cuentas de las que caben en pantalla: se
+  // recorre la lista hasta el final. Esto es lo que permite manejar 10-20
+  // cuentas por telefono (200 en total) sin dejar ninguna fuera.
+  const accounts = await listAllAccounts(deviceId, xml);
   if (!current && accounts.length) current = accounts[0];
   await closeAccounts(deviceId, current);
   return { current, accounts, opened };
 }
 
-async function currentAccount(deviceId) {
+// Firma del contenido visible: sirve para saber si el scroll movio la lista.
+function contentSig(xml) {
+  return ui.findAll(xml, n => !!ui.label(n)).map(n => ui.label(n)).join('|');
+}
+
+async function listAllAccounts(deviceId, xml0) {
+  const names = [];
+  const addAll = x => {
+    for (const nm of parseAccounts(x)) {
+      if (!names.some(v => plain(v) === plain(nm))) names.push(nm);
+    }
+  };
+  const size = await ui.screenSize(deviceId);
+  let xml = xml0 || await ui.dump(deviceId, 'accounts-all');
+  addAll(xml);
+  let sig = contentSig(xml);
+  let steps = 0;
+
+  // Baja hasta que una pasada no mueva la pantalla (lista corta) o hasta 12.
+  for (let i = 0; i < 12; i++) {
+    await ui.swipe(deviceId, size.w / 2, size.h * 0.78, size.w / 2, size.h * 0.34, 380);
+    await sleep(650);
+    const next = await ui.dump(deviceId, 'accounts-list-' + i);
+    const nextSig = contentSig(next);
+    addAll(next);
+    if (nextSig === sig) break;
+    steps++;
+    sig = nextSig;
+    xml = next;
+  }
+
+  // Volver arriba las mismas veces que se bajo: el cierre del selector
+  // busca la cuenta actual entre los nodos visibles.
+  for (let i = 0; i < steps; i++) {
+    await ui.swipe(deviceId, size.w / 2, size.h * 0.34, size.w / 2, size.h * 0.80, 320);
+    await sleep(320);
+  }
+  return names;
+}
+
+// Lectura barata de la cuenta actual: abre el menu y lee el nombre, sin
+// abrir el selector de perfiles. Importante con 10-20 cuentas por telefono:
+// switchTo la usa en cada cambio y no puede recorrer la lista entera.
+async function currentAccountFast(deviceId) {
+  const label = /,\s*(see your profile|ver tu perfil|consulta tu perfil)$/i;
+  try {
+    const xml = await openMenu(deviceId);
+    const node = ui.find(xml, n => label.test(ui.desc(n)));
+    const cur = node ? ui.desc(node).replace(label, '').trim() : '';
+    await closeMenu(deviceId);
+    return cur;
+  } catch (e) {
+    return '';
+  }
+}
+
+async function currentAccount(deviceId, fast) {
+  if (fast) {
+    const c = await currentAccountFast(deviceId);
+    if (c) return c;
+  }
   const r = await listAccounts(deviceId);
   return r.current;
 }
 
 async function switchTo(deviceId, name) {
   const target = plain(name);
-  const current = await currentAccount(deviceId);
+  const current = await currentAccount(deviceId, true);
   if (plain(current) === target) return { ok: true, current };
 
   const { opened } = await openAccountsScreen(deviceId);
@@ -410,7 +477,7 @@ async function pickFromChooser(deviceId, name) {
   const fg = await ui.foreground(deviceId);
   if (fg.pkg !== 'com.facebook.katana' || /loggedout/i.test(fg.activity)) return false;
   try {
-    const cur = await currentAccount(deviceId);
+    const cur = await currentAccount(deviceId, true);
     return plain(cur) === target;
   } catch (e) {
     return !/loggedout/i.test(fg.activity);

@@ -3,6 +3,15 @@
 Scripts listos para migrar: no dependen de `%TEMP%` ni de rutas absolutas.
 Todo se resuelve desde la carpeta del proyecto.
 
+## Arranque rápido
+
+```powershell
+node scripts/setup-devices.js --x 1-20 --fb 21-40   # una vez, al migrar
+node scripts/fb-runner.js                            # quedar a la espera
+```
+
+o con doble clic: `scripts\fb-runner.bat` y `scripts\x-runner.bat`.
+
 ## Requisitos
 
 1. `puente.js` corriendo (paneles/API en `http://127.0.0.1:8787`).
@@ -29,6 +38,11 @@ Variables de entorno opcionales:
 | `CX_X_BATCH` | `6` | publicaciones por lote |
 | `CX_X_CONC_FIREFOX` | `18` | equipos en paralelo (Firefox) |
 | `CX_X_CONC_BRAVE` | `16` | equipos en paralelo (Brave) |
+| `CX_X_DEVICES` | `1-20` | equipos de X |
+| `CX_X_PROFILE` | *(vacío)* | @cuenta para el modo "última publicación" (sin URLs) |
+
+Con URLs de publicaciones no hace falta ningún `@` fijo: sirve cualquier
+cuenta que esté con sesión iniciada en los navegadores.
 
 Ejemplo de `x-queue.json`:
 
@@ -79,3 +93,49 @@ Ejemplo de `fb-queue.json`:
 
 Ambos runners escriben en `scripts/runner.log` (se agrega, no se borra).
 Los errores de cada ciclo se registran y el runner sigue funcionando.
+
+## Equipos y capacidad (importante al cambiar de PC)
+
+Los números `#1, #2, ...` los pone **CXT Group Control** según el orden en que
+se conectan los teléfonos. Por eso nunca se codifican a mano: se declaran por
+rango.
+
+| Variable | Default | Uso |
+|---|---:|---|
+| `CX_FB_DEVICES` | `21-40` | equipos de Facebook (rangos: `21-40`, `11-50,55`) |
+| `CX_X_DEVICES` | `1-20` | equipos de X |
+| `CX_MAX_SLOTS` | `20` | teléfonos trabajando **a la vez** (máx. 64) |
+| `CX_FB_PER_DEVICE` | `0` | tope de cuentas por teléfono (0 = todas) |
+| `CX_LOG_MAX` | `20000` | líneas de log guardadas en memoria |
+
+`node scripts/setup-devices.js --x 1-20 --fb 21-40` escribe `devices.json` con
+los roles por rango y guarda copia del anterior.
+
+### Cuentas por teléfono
+
+La automatización **no inicia sesión**: usa las cuentas que ya estén dentro de
+la app de Facebook de cada teléfono (selector de perfiles). Para 200 cuentas
+hay dos caminos:
+
+1. **Más cuentas por teléfono**: 20 equipos × 10 cuentas = 200.
+2. **Más teléfonos**: 40 equipos × 5 cuentas = 200 (`CX_MAX_SLOTS=40`).
+
+El lector de cuentas recorre el selector completo (con scroll), no solo la
+primera pantalla: 10-20 cuentas por teléfono se listan todas.
+
+Antes de un lote grande, comprobar el pool real **en la PC nueva**:
+
+```powershell
+node scripts/capacity.js --target 200
+```
+
+Abre el selector en cada equipo, cuenta las cuentas visibles y dice si la meta
+se alcanza. Requiere el puente libre (sin lote en curso).
+
+### Si una publicación no llega a la meta
+
+Cuando ya no quedan cuentas nuevas que puedan dar Like (todas dieron Like o
+piden contraseña), la publicación se mueve a `scripts/fb-stuck.json` con su
+conteo final. Se puede volver a poner en `fb-queue.json` cuando se agreguen
+cuentas: el avance guardado se conserva.
+

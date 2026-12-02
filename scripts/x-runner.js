@@ -31,7 +31,7 @@ async function runPass(browser, posts, conc, pace) {
     deviceConfigs: cfg,
     postUrl: posts[0],
     posts,
-    profile: 'guillermosrguez',
+    profile: process.env.CX_X_PROFILE || '',
     returnToStart: false,
     speedName: 'fast',
     pace
