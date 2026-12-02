@@ -1,0 +1,209 @@
+INSTRUCCIONES PARA LA IA LOCAL DE LA PC NUEVA
+=============================================
+
+Copia este archivo completo en el chat de la IA que atiende la PC nueva.
+Está escrito para que ella ejecute la migración sin improvisar.
+
+
+CONTEXTO
+--------
+Trabajas sobre el repositorio "Control-X" (rama main): puente, paneles y
+runners. Node y adb NO vienen en el repo: se usa Node 22+ del sistema y el
+adb que instala CXT Group Control.
+
+Lo primero: lee "docs/GUIA-MIGRACION-200-CUENTAS.txt". Es la guía operativa.
+Este archivo agrega las reglas que NO se pueden romper.
+
+DATO CLAVE: cada teléfono tiene sus propias cuentas, y son distintas en cada
+app:
+  * la app de Facebook tiene sus cuentas,
+  * Brave tiene sus cuentas de X,
+  * Firefox tiene otras cuentas de X.
+No hay ninguna cuenta escrita en el código ni en la configuración. El sistema
+lee el selector de cuentas de cada app en cada corrida. Si banean una cuenta y
+ponen otra, el sistema usa la nueva sin tocar nada.
+
+La automatización NO inicia sesión, NO crea cuentas y NO guarda contraseñas.
+Solo da Like con las sesiones que ya estén abiertas en cada teléfono.
+
+
+PROHIBIDO (para no romper nada)
+-------------------------------
+1. NO agregar cuentas, perfiles ni "@usuario" fijos en devices.json, en el
+   código ni en las peticiones. El campo "profile" ya no existe en la config.
+2. NO automatizar el inicio de sesión ni escribir contraseñas o códigos 2FA.
+   Si una cuenta pide contraseña, se omite y se sigue con otra.
+3. NO borrar ni editar: history.json, fb-state.json, fb-stuck.json,
+   x-queue.json, fb-queue.json, runner.log, devices.json.bak-*.
+4. NO formatear teléfonos, NO desinstalar apps, NO cambiar cuentas de Google.
+5. NO tocar archivos personales del usuario (Documentos, Descargas, OneDrive).
+6. NO reescribir la lógica de los flujos (src/facebook, src/firefox,
+   src/brave). Si algo falla, se configura; no se parchea a ciegas.
+7. NO dejar procesos duplicados: un solo puente y un runner por plataforma.
+
+
+PASO 1 — Ubicación
+------------------
+Clona el repositorio a una ruta corta y sin acentos:
+
+  git clone https://github.com/UlisesG13/Control-X.git "C:\AI Engine\control-x"
+
+Requisitos (no vienen en el repo):
+  node --version          -> 22 o superior
+  CXT Group Control       -> instalado y abierto (aporta el adb)
+  adb                     -> C:\Program Files (x86)\androids\tools\adb.exe
+
+Verifica que existan:
+  puente.js
+  scripts\fb-runner.js
+  scripts\capacity.js
+  src\http\server.js
+
+Todos los comandos de aquí en adelante se ejecutan dentro de la carpeta del
+repositorio (C:\AI Engine\control-x).
+
+
+PASO 2 — Teléfonos
+------------------
+1. En cada teléfono: Depuración USB activada y autorizada.
+2. Conecta los teléfonos a un hub con alimentación.
+3. Abre CXT Group Control.
+4. Anota la numeración que muestra (#1, #2, #3...). Ese número es el que usa
+   la configuración. Si desconectas y reconectas, puede cambiar.
+
+Comprueba que adb los ve:
+  adb devices
+
+
+PASO 3 — Cuentas en los teléfonos (lo hace la persona, no tú)
+-------------------------------------------------------------
+Pide al usuario que deje iniciadas las cuentas necesarias:
+
+  * Facebook: app de Facebook > Menú > Configuración > Cambiar de cuenta >
+    Añadir cuenta. Meta: 200 cuentas repartidas (20 teléfonos x 10, o
+    40 x 5). En oleadas de 2-3 por teléfono y día, no todas de golpe.
+  * X: iniciar sesión en Brave y en Firefox, en cada teléfono.
+
+No verifiques cuentas una por una en esta PC: se auditan después, en conjunto.
+
+
+PASO 4 — Configurar roles de los equipos
+----------------------------------------
+  node scripts\setup-devices.js --x 1-20 --fb 21-40
+
+Ajusta los rangos a la numeración real de CXT. Reglas:
+  * X y Facebook no pueden compartir número.
+  * Si hay más de 20 teléfonos en paralelo: sube CX_MAX_SLOTS (máximo 64).
+  * El script guarda copia del devices.json anterior.
+
+Verifica el archivo generado: cada equipo debe tener "platform": "x" o
+"platform": "facebook". No debe tener "profile".
+
+
+PASO 5 — Arrancar el puente
+---------------------------
+  iniciar.bat
+
+Paneles:  http://127.0.0.1:8787 (X)  y  http://127.0.0.1:8788 (Facebook).
+
+Comprueba:
+  http://127.0.0.1:8787/api/health    -> ok:true
+  http://127.0.0.1:8787/api/devices   -> la lista con la numeración
+
+Si /api/devices responde 503, CXT Group Control no está abierto.
+
+
+PASO 6 — Auditar el pool (antes de cualquier lote)
+--------------------------------------------------
+  node scripts\capacity.js --target 200
+
+Debe decir cuántas cuentas ve por equipo y el total. Si dice "NO ALCANZA",
+faltan cuentas por iniciar sesión o por repartir. No lances lotes grandes
+hasta que el total cubra la meta con margen (220-240 para 200 Likes).
+
+Si un equipo sale con 0 cuentas y error, revisa: app cerrada, teléfono
+bloqueado o CXT desconectado. Repite la auditoría.
+
+
+PASO 7 — Medir velocidad (opcional pero recomendado)
+----------------------------------------------------
+  node scripts\bench.js --device 22
+
+Mide lo que tarda leer el selector y cambiar de cuenta en un equipo real.
+No da Likes. Si tarda más de ~60 s por cambio, revisa el teléfono antes de
+lanzar 200 cuentas.
+
+
+PASO 8 — Cargar publicaciones
+-----------------------------
+Facebook: scripts\fb-queue.json
+
+  [
+    { "url": "https://www.facebook.com/share/r/XXXX/", "author": "", "text": "" },
+    { "url": "https://m.facebook.com/story.php?story_fbid=...&id=...",
+      "author": "Nombre de la página", "text": "Texto del post" }
+  ]
+
+X: scripts\x-queue.json
+
+  [ "https://x.com/usuario/status/1234567890" ]
+
+
+PASO 9 — Arrancar los runners
+-----------------------------
+  scripts\fb-runner.bat      (Facebook)
+  scripts\x-runner.bat       (X)
+
+Quedan a la espera: toman la cola solos y procesan en tandas.
+Variables útiles (se pueden poner antes de arrancar):
+
+  set CX_FB_GOAL=100          meta de Likes por publicación
+  set CX_FB_DEVICES=21-40     equipos de Facebook
+  set CX_MAX_SLOTS=20         equipos a la vez (máx. 64)
+  set CX_FB_PER_DEVICE=0      0=auto, N=fijo, -1=todas las cuentas
+  set CX_FB_PACE=3000-8000    pausa entre cuentas
+
+
+PASO 10 — Primera prueba controlada
+-----------------------------------
+Antes de un lote de 200 cuentas:
+1. Deja UNA publicación en facebook y DOS equipos configurados.
+2. Lanza scripts\fb-runner.bat.
+3. Mira el panel 8788 y scripts\runner.log:
+   - cada cuenta debe mostrar "Cuenta i/N Nombre [1/1]: Like aplicada" o
+     "ya tenía Like";
+   - si aparece "Like no confirmada", esa cuenta no se cuenta y se reintenta;
+   - si aparece "sesión caducada", se omite y sigue con otra.
+4. Revisa el conteo final en el panel: debe coincidir con los Likes reales
+   de la publicación (abre el post en un teléfono y compara).
+
+Solo si esa prueba cuadra, sube a todos los equipos y a la meta completa.
+
+
+QUÉ REVISAR SI ALGO FALLA
+-------------------------
+Síntoma                          Causa / acción
+-------------------------------  ------------------------------------------
+/api/devices 503                 CXT Group Control cerrado.
+"sin dispositivos"               Rangos mal: correr setup-devices.js.
+"sin selector de cuentas"        App de Facebook actualizada o en otro idioma:
+                                 revisar a mano un teléfono y reportar.
+Cuenta pide contraseña           Se omite. Iniciarla a mano cuando se pueda.
+"sesión caducada"                Se cierra y reabre la app; sigue con otra.
+Publicación en fb-stuck.json     Ya no quedan cuentas nuevas: agregar cuentas
+                                 y volver a poner la URL en la cola.
+Conteo menor al real             Revisar que la publicación muestre el número
+                                 de reacciones (algunos reels no lo exponen).
+Equipo sin responder             Se detiene solo ese equipo; el lote sigue.
+El puente se cerró               Volver a iniciar.bat. El avance está en
+                                 fb-state.json y no se pierde.
+
+
+CÓMO REPORTAR
+-------------
+Al terminar, entrega:
+  * salida de capacity.js (equipos, total, si alcanza la meta),
+  * resultado de la prueba controlada (conteo del panel vs Likes reales),
+  * errores repetidos con el texto exacto,
+  * qué equipos quedaron fuera y por qué.
+No inventes números: si no se pudo verificar, se reporta "NO CONFIRMADO".
