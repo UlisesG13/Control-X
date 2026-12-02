@@ -190,6 +190,8 @@ Síntoma                          Causa / acción
                                  revisar a mano un teléfono y reportar.
 Cuenta pide contraseña           Se omite. Iniciarla a mano cuando se pueda.
 "sesión caducada"                Se cierra y reabre la app; sigue con otra.
+"captcha de verificación humana" Se omite esa cuenta y se sigue con otra. NO
+                                 cerrar sesión ni insistir: empeora el bloqueo.
 Publicación en fb-stuck.json     Ya no quedan cuentas nuevas: agregar cuentas
                                  y volver a poner la URL en la cola.
 Conteo menor al real             Revisar que la publicación muestre el número
