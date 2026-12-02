@@ -83,70 +83,45 @@ async function tapMenuButton(deviceId, xml) {
 
 async function openMenu(deviceId) {
   await ensureForeground(deviceId);
-  await ui.dismissSystemDialog(deviceId);
-  await sleep(900);
-  let xml = await ui.dump(deviceId, 'menu');
-  if (menuOpened(xml)) return xml;
 
-  let after = await tapMenuButton(deviceId, xml);
-  if (after && menuOpened(after)) return after;
-
-  // Si quedó en un perfil/página, volver al feed con la pestaña Inicio.
-  const home = ui.find(xml, n =>
-    /^(Home|Inicio),\s*(tab|pestaña)\s*1\s*(of|de)\s*\d+$/i.test(ui.label(n)) ||
-    /^(Home|Inicio)$/i.test(ui.desc(n)));
-  if (home) {
-    await ui.tapNode(deviceId, home);
-    await sleep(1500);
-    xml = await ui.dump(deviceId, 'home-feed');
+  // Camino rapido y acotado: como maximo 3 lecturas del arbol + 1 relanzado.
+  // Antes, si el menu no aparecia, hacia 4 gestos, 2 relanzados y ~35 s.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await sleep(attempt === 0 ? 500 : 800);
+    const xml = await ui.dump(deviceId, 'menu' + attempt);
     if (menuOpened(xml)) return xml;
-    after = await tapMenuButton(deviceId, xml);
+
+    const dlg = ui.find(xml, n =>
+      /^(Permitir|Allow|Mientras usas|While using|Cerrar aplicación|Close app|Esperar|Wait)$/i.test(ui.label(n)) &&
+      ui.clickable(n));
+    if (dlg) { await ui.dismissSystemDialog(deviceId, xml); continue; }
+
+    // El boton "Menu/Menú" esta en la barra inferior o en la superior.
+    const after = await tapMenuButton(deviceId, xml);
     if (after && menuOpened(after)) return after;
+
+    if (attempt === 0) {
+      // Barra superior oculta: revelarla con un gesto lateral.
+      const size = await ui.screenSize(deviceId);
+      await ui.swipe(deviceId, 5, size.h * 0.48, size.w * 0.72, size.h * 0.48, 320);
+    }
   }
 
-  const size = await ui.screenSize(deviceId);
-
-  // El feed puede ocultar la barra superior: revelarla con un gesto lateral.
-  for (let i = 0; i < 4; i++) {
-    await ui.swipe(deviceId, 5, size.h * 0.48, size.w * 0.72, size.h * 0.48, 320);
-    await sleep(900);
-    xml = await ui.dump(deviceId, 'menu-swipe');
-    if (menuOpened(xml)) return xml;
-    after = await tapMenuButton(deviceId, xml);
-    if (after && menuOpened(after)) return after;
-  }
-
+  // Ultimo recurso: relanzar la app una vez.
   await ui.resetToFeed(deviceId);
   await sleep(2600);
-  xml = await ui.dump(deviceId, 'menu2');
+  const xml = await ui.dump(deviceId, 'menu-final');
   if (menuOpened(xml)) return xml;
-  after = await tapMenuButton(deviceId, xml);
+  const after = await tapMenuButton(deviceId, xml);
   if (after && menuOpened(after)) return after;
 
-  for (let i = 0; i < 2; i++) {
-    await ui.swipe(deviceId, 5, size.h * 0.48, size.w * 0.72, size.h * 0.48, 320);
-    await sleep(900);
-    xml = await ui.dump(deviceId, 'menu3');
-    if (menuOpened(xml)) return xml;
-    after = await tapMenuButton(deviceId, xml);
-    if (after && menuOpened(after)) return after;
-  }
-
-  // Último intento: volver a lanzar Facebook y esperar el feed completo.
-  await ui.resetToFeed(deviceId);
-  await sleep(4000);
-  xml = await ui.dump(deviceId, 'menu4');
-  if (menuOpened(xml)) return xml;
-  after = await tapMenuButton(deviceId, xml);
-  if (after && menuOpened(after)) return after;
-
-  // Algunas versiones ocultan la barra completa. El botón del perfil sí
-  // está: desde él se abre el selector de perfiles.
+  // Algunas versiones ocultan la barra completa. El boton del perfil si
+  // esta: desde el se abre el selector de perfiles.
   const profile = ui.find(xml, n =>
     /^(Ir al perfil|Go to profile|Your profile|Tu perfil|Perfil|Profile)$/i.test(ui.label(n)) && ui.clickable(n));
   if (profile) {
     await ui.tapNode(deviceId, profile);
-    await sleep(2500);
+    await sleep(2200);
     const prof = await ui.dump(deviceId, 'profile-menu');
     if (menuOpened(prof) ||
         ui.find(prof, n => /cambiar de perfil|profile switcher|cambiar de cuenta|switch account/i.test(ui.desc(n)) && ui.clickable(n))) {
@@ -171,42 +146,53 @@ function isSwitcher(xml) {
     !!ui.find(xml, n => /^other accounts|^otras cuentas/i.test(ui.label(n)));
 }
 
+// Espera a que el selector de cuentas aparezca (animacion de 1-2 s).
+async function waitAccountsSheet(deviceId, ms) {
+  const end = Date.now() + ms;
+  let xml = null;
+  for (let i = 0; i < 8; i++) {
+    await sleep(600);
+    xml = await ui.dump(deviceId, 'sheet' + i);
+    if (isSwitcher(xml)) return xml;
+    if (Date.now() > end) break;
+  }
+  return null;
+}
+
 async function openAccountsScreen(deviceId, menuXml) {
-  const xml = menuXml || await openMenu(deviceId);
+  let xml = menuXml || await openMenu(deviceId);
   const size = await ui.screenSize(deviceId);
 
-  const switcher = ui.find(xml, n =>
-    /open profile switcher|abrir selector de perfiles|cambiar de perfil|abrir opción para cambiar de perfil|opción para cambiar de perfil/i.test(ui.desc(n)) && ui.clickable(n));
-
-  let sw;
-  if (switcher) {
-    await ui.tapNode(deviceId, switcher);
-    await sleep(1200);
-    sw = await ui.dump(deviceId, 'switcher');
-  } else {
-    // El menú en español usa un chevron junto al nombre.
-    await ui.tap(deviceId, size.w * 0.77, size.h * 0.085);
-    await sleep(1500);
-    sw = await ui.dump(deviceId, 'switcher');
-
-    if (!isSwitcher(sw)) {
-      // Si el menú estaba desplazado, subirlo y reintentar el chevron.
-      await ui.swipe(deviceId, size.w * 0.45, size.h * 0.30, size.w * 0.45, size.h * 0.62, 300);
-      await sleep(700);
-      await ui.tap(deviceId, size.w * 0.77, size.h * 0.085);
-      await sleep(1500);
-      sw = await ui.dump(deviceId, 'switcher2');
+  const openSheet = async () => {
+    const switcher = ui.find(xml, n =>
+      /open profile switcher|abrir selector de perfiles|cambiar de perfil|abrir opción para cambiar de perfil|opción para cambiar de perfil/i.test(ui.desc(n)) && ui.clickable(n));
+    if (switcher) {
+      await ui.tapNode(deviceId, switcher);
+    } else {
+      // El chevron esta a la derecha de la fila "Nombre, ver tu perfil".
+      const row = ui.find(xml, n => /,\s*(see your profile|ver tu perfil|consulta tu perfil)$/i.test(ui.desc(n)));
+      const b = row ? ui.bounds(row) : null;
+      if (b) await ui.tap(deviceId, b.x2 - 40, (b.y1 + b.y2) / 2);
+      else await ui.tap(deviceId, size.w * 0.77, size.h * 0.085);
     }
-  }
+    return await waitAccountsSheet(deviceId, 5000);
+  };
 
-  if (!isSwitcher(sw)) return { xml: sw, opened: false };
+  let sw = await openSheet();
+  if (!sw) {
+    // Reintento: subir el menu (pudo quedar desplazado) y volver a pulsar.
+    await ui.swipe(deviceId, size.w * 0.45, size.h * 0.30, size.w * 0.45, size.h * 0.62, 300);
+    await sleep(600);
+    xml = await ui.dump(deviceId, 'menu-retry');
+    sw = await openSheet();
+  }
+  if (!sw) return { xml: xml, opened: false };
 
   const other = ui.find(sw, n => /^other accounts|^otras cuentas/i.test(ui.label(n))) ||
     ui.find(sw, n => /^other accounts|^otras cuentas/i.test(ui.desc(n)) && ui.clickable(n));
   if (other) {
     await ui.tapNode(deviceId, other);
-    await sleep(1200);
-    sw = await ui.dump(deviceId, 'accounts');
+    sw = (await waitAccountsSheet(deviceId, 3000)) || sw;
   }
   return { xml: sw, opened: true };
 }
@@ -231,8 +217,9 @@ async function closeAccounts(deviceId, current) {
   const cancel = ui.find(xml, n => /^(Cancelar|Cancel|Dismiss|Cerrar|Close)$/i.test(ui.label(n)));
   if (cancel) {
     await ui.tapNode(deviceId, cancel);
-    await sleep(800);
-    await closeMenu(deviceId);
+    await sleep(600);
+    // El menu sigue abierto detras; no se cierra aqui (la siguiente accion
+    // lo reutiliza o la app se reinicia). Antes costaba ~2.5 s extra.
     return;
   }
   if (current) {
@@ -244,8 +231,9 @@ async function closeAccounts(deviceId, current) {
     }
   }
   await ui.back(deviceId);
-  await sleep(500);
-  await closeMenu(deviceId);
+  await sleep(600);
+  // No se pulsa BACK otra vez: si el selector ya se cerro, el segundo BACK
+  // salia de Facebook y dejaba la app en el escritorio.
 }
 
 async function findVisibleAccount(deviceId, name) {
@@ -352,26 +340,20 @@ async function listAllAccounts(deviceId, xml0) {
   let xml = xml0 || await ui.dump(deviceId, 'accounts-all');
   addAll(xml);
   let sig = contentSig(xml);
-  let steps = 0;
 
-  // Baja hasta que una pasada no mueva la pantalla (lista corta) o hasta 12.
-  for (let i = 0; i < 12; i++) {
-    await ui.swipe(deviceId, size.w / 2, size.h * 0.78, size.w / 2, size.h * 0.34, 380);
-    await sleep(650);
+  // Baja hasta que una pasada no mueva la pantalla (lista corta) o hasta 6.
+  // Si la pantalla deja de ser el selector, se corta: nunca se leen nombres
+  // del feed (eso inventaba cuentas que no existen).
+  for (let i = 0; i < 6; i++) {
+    await ui.swipe(deviceId, size.w / 2, size.h * 0.72, size.w / 2, size.h * 0.42, 420);
+    await sleep(500);
     const next = await ui.dump(deviceId, 'accounts-list-' + i);
+    if (!isSwitcher(next)) break;
     const nextSig = contentSig(next);
     addAll(next);
     if (nextSig === sig) break;
-    steps++;
     sig = nextSig;
     xml = next;
-  }
-
-  // Volver arriba las mismas veces que se bajo: el cierre del selector
-  // busca la cuenta actual entre los nodos visibles.
-  for (let i = 0; i < steps; i++) {
-    await ui.swipe(deviceId, size.w / 2, size.h * 0.34, size.w / 2, size.h * 0.80, 320);
-    await sleep(320);
   }
   return names;
 }
@@ -385,7 +367,9 @@ async function currentAccountFast(deviceId) {
     const xml = await openMenu(deviceId);
     const node = ui.find(xml, n => label.test(ui.desc(n)));
     const cur = node ? ui.desc(node).replace(label, '').trim() : '';
-    await closeMenu(deviceId);
+    // El menu acaba de abrirse: BACK lo cierra sin gastar otro dump.
+    await ui.back(deviceId);
+    await sleep(400);
     return cur;
   } catch (e) {
     return '';
@@ -403,59 +387,77 @@ async function currentAccount(deviceId, fast) {
 
 async function switchTo(deviceId, name) {
   const target = plain(name);
-  const current = await currentAccount(deviceId, true);
-  if (plain(current) === target) return { ok: true, current };
-
-  const { opened } = await openAccountsScreen(deviceId);
-  if (!opened) {
-    await closeMenu(deviceId);
-    return { ok: false, current, error: 'sin selector de cuentas' };
+  const t0 = Date.now();
+  const stages = {};
+  // Un solo openMenu: el mismo XML sirve para leer la cuenta actual y para
+  // abrir el selector. Antes se abria el menu dos veces por cuenta.
+  let t = Date.now();
+  const menuXml = await openMenu(deviceId);
+  stages.menu = Date.now() - t;
+  const labelRe = /,\s*(see your profile|ver tu perfil|consulta tu perfil)$/i;
+  const node = ui.find(menuXml, n => labelRe.test(ui.desc(n)));
+  const current = node ? ui.desc(node).replace(labelRe, '').trim() : '';
+  if (plain(current) === target) {
+    await ui.back(deviceId);
+    await sleep(400);
+    return { ok: true, current, ms: Date.now() - t0, stages };
   }
 
+  t = Date.now();
+  const { opened } = await openAccountsScreen(deviceId, menuXml);
+  stages.sheet = Date.now() - t;
+  if (!opened) {
+    await closeMenu(deviceId);
+    return { ok: false, current, error: 'sin selector de cuentas', ms: Date.now() - t0, stages };
+  }
+
+  t = Date.now();
   const found = await findVisibleAccount(deviceId, name);
+  stages.find = Date.now() - t;
   if (!found.node) {
     await closeAccounts(deviceId, current);
-    return { ok: false, current, error: 'cuenta no encontrada' };
+    return { ok: false, current, error: 'cuenta no encontrada', ms: Date.now() - t0, stages };
   }
 
   await ui.tapNode(deviceId, found.node);
-  await sleep(3500);
-  // Puede aparecer el diálogo de Google "¿Guardar información de inicio de
-  // sesión?" y tapar la cuenta recién cambiada.
+  await sleep(2500);
+  // Puede aparecer el dialogo de Google "Guardar informacion de inicio de
+  // sesion?" y tapar la cuenta recien cambiada.
   await ui.dismissSystemDialog(deviceId);
-  await sleep(800);
+  await sleep(600);
 
   const fg = await ui.foreground(deviceId);
   let after = await ui.dump(deviceId, 'after-switch');
   if (/guardar tu informaci[oó]n|save your login|ahora no|not now/i.test(after)) {
     await ui.dismissSystemDialog(deviceId, after);
-    await sleep(1200);
+    await sleep(900);
     after = await ui.dump(deviceId, 'after-switch2');
   }
-  // .LogoutActivity = la cuenta pide contraseña: se omite y se vuelve a la
-  // cuenta inicial. Nunca se intenta escribir contraseñas.
+  // .LogoutActivity = la cuenta pide contrasena: se omite y se vuelve a la
+  // cuenta inicial. Nunca se intenta escribir contrasenas.
   const loggedOut = /logout|loggedout|login/i.test(fg.activity) ||
     !!ui.find(after, n => /^(Use another profile|Create new account|Usar otro perfil|Crear cuenta nueva)$/i.test(ui.label(n)));
   if (loggedOut) {
-    return { ok: false, current: '', error: 'sesión caducada, se omite', block: 'session', loggedOut: true };
+    return { ok: false, current: '', error: 'sesión caducada, se omite', block: 'session', loggedOut: true, ms: Date.now() - t0, stages };
   }
 
-  // La app tarda en refrescar la identidad: se verifica varias veces.
+  // Verificacion: la app tarda en refrescar la identidad. Dos lecturas
+  // (una inmediata y una tras volver al feed), no tres con reseteos.
+  t = Date.now();
   let now = '';
-  for (let k = 0; k < 3; k++) {
+  try {
+    now = await currentAccount(deviceId, true);
+  } catch (e) { now = ''; }
+  if (plain(now) !== target) {
     try {
-      if (k > 0) {
-        await ui.resetToFeed(deviceId);
-        await sleep(1600);
-      }
-      now = await currentAccount(deviceId);
-    } catch (e) {
-      now = '';
-    }
-    if (plain(now) === target) break;
+      await ui.resetToFeed(deviceId);
+      await sleep(1200);
+      now = await currentAccount(deviceId, true);
+    } catch (e) { now = ''; }
   }
+  stages.verify = Date.now() - t;
   const ok = plain(now) === target;
-  return { ok, current: now, error: ok ? '' : 'no se pudo verificar el cambio' };
+  return { ok, current: now, error: ok ? '' : 'no se pudo verificar el cambio', ms: Date.now() - t0, stages };
 }
 
 async function pickFromChooser(deviceId, name) {
@@ -538,6 +540,8 @@ async function ensureForeground(deviceId) {
 }
 
 module.exports = {
+  openMenu, openAccountsScreen, listAllAccounts, closeMenu, closeAccounts,
+  findVisibleAccount, waitAccountsSheet, currentAccountFast, listAccounts,
   recoverAny,
   plain,
   stripNotifications,

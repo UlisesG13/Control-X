@@ -87,9 +87,11 @@ async function runProfileLoopFirefox(deviceId, opts, ctx) {
       // El banner puede tardar varios segundos en renderizarse: se sondea.
       state(`${prefix}: comprobando suspensión…`);
       await ffNavigate(deviceId, 'https://x.com/home');
+      // El banner de suspension viene en el HTML inicial; no hace falta
+      // esperar 10 s por cuenta. Tres lecturas cortas cubren el renderizado.
       let susHome = null;
-      for (let k = 0; k < 5 && !susHome; k++) {
-        await sleepStop(2000);
+      for (let k = 0; k < 3 && !susHome; k++) {
+        await sleepStop(k === 0 ? 700 : 900);
         susHome = await ffCheckSuspension(deviceId, 'home_sus' + k);
       }
       if (susHome) throw skipError(susHome.kind);

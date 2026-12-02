@@ -188,11 +188,17 @@ async function runFacebookLoop(deviceId, opts, ctx) {
 
     consecutiveBlocks = 0;
     setState('run', `${where}: abriendo publicación.`);
-    // Volver al feed antes de abrir el enlace: tras el cambio de cuenta la app
-    // puede quedar en el perfil y el enlace share abre otra cosa.
+    // Volver al feed solo si la app no esta al frente. Relanzarla siempre
+    // costaba 4-8 s por cuenta; con la app ya abierta no aporta nada y el
+    // enlace se abre igual con un intent.
     try {
-      await ui.resetToFeed(deviceId);
-      await sleep(1200);
+      const fg0 = await ui.foreground(deviceId);
+      if (!/com\.facebook\.katana/.test(fg0.pkg || '')) {
+        await ui.resetToFeed(deviceId);
+        await sleep(1200);
+      } else {
+        await sleep(300);
+      }
     } catch (e) { /* se intenta igual */ }
 
     let res;
@@ -227,8 +233,10 @@ async function runFacebookLoop(deviceId, opts, ctx) {
           failPosts++;
           log('warn', `${where} ${tag}: ${r.detail || 'sin confirmar'}`);
         }
-        await ui.resetToFeed(deviceId).catch(() => {});
-        await sleep(800);
+        // No se relanza la app entre publicaciones: la siguiente se abre con
+        // un intent de URL (launchUrl), que funciona desde cualquier pantalla.
+        // Antes se hacia force-stop + relanzar por cada post (~6-8 s cada uno).
+        await sleep(600);
       }
       res = {
         status: okPosts === postList.length ? 'ok' : (okPosts > 0 ? 'partial' : (hardBlock ? 'skip' : 'fail')),
@@ -284,8 +292,8 @@ async function runFacebookLoop(deviceId, opts, ctx) {
     }
 
     if (i < order.length - 1) {
-      // Vuelve al feed para que el menú quede accesible en la siguiente cuenta.
-      await ui.resetToFeed(deviceId);
+      // No se relanza la app entre cuentas: openMenu ya lleva al feed (pestaña
+      // Inicio o gesto lateral) y el relanzamiento costaba 4-8 s por cuenta.
       try {
         await sleepStop(paceDelay(pace, 'accountMin', 'accountMax'));
       } catch (e) {

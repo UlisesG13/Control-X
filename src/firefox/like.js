@@ -370,12 +370,19 @@ async function ffLikePostVisual(deviceId, postUrl) {
   // accesibilidad y X funcionan igual. Se quita el scroll para ganar tiempo.
   const open = async () => {
     await ffNavigate(deviceId, postUrl);
-    await sleepStop(5000);
+    // 2.5 s cubre la mayoria de los posts; si el arbol aun no muestra el
+    // contador se espera un poco mas (sin llegar a los 5 s fijos de antes).
+    await sleepStop(2500);
   };
 
   await open();
   let xml = await ffDump(deviceId, 'post_before');
   let st = ffLikeState(xml);
+  for (let i = 0; i < 2 && st.state === 'unknown'; i++) {
+    await sleepStop(900);
+    xml = await ffDump(deviceId, 'post_wait' + i);
+    st = ffLikeState(xml);
+  }
   const before = st.likes;
   if (st.state === 'liked') {
     return { already: true, before: 'likes ' + before, url: postUrl };

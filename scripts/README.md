@@ -99,6 +99,51 @@ Ejemplo de `fb-queue.json`:
 Ambos runners escriben en `scripts/runner.log` (se agrega, no se borra).
 Los errores de cada ciclo se registran y el runner sigue funcionando.
 
+## Conteo y rendimiento (Facebook)
+
+Cómo se cuentan los Likes (para que el número sea el real):
+
+- **Por URL y por cuenta**, no por equipo. Si la misma cuenta está abierta en
+  dos teléfonos, su Like cuenta **una vez**.
+- Nombres normalizados: sin acentos, minúsculas y espacios simples. "José
+  Pérez" y "jose perez" son la misma cuenta.
+- Solo cuentan `Like aplicada` y `ya tenía Like` (el Like ya estaba puesto).
+  `Like no confirmada` va a reintentos y **no** suma.
+- **Corte por marca de tiempo**, no por número de línea: si el puente se
+  reinicia a mitad del lote, no se pierde ni se duplica lo confirmado.
+- Cada pasada (principal, reintento, sin tope) cuenta con **su propia** lista
+  de publicaciones, así el índice `[k/M]` del log siempre cae en la URL buena.
+
+Cómo se ahorra tiempo:
+
+- Tope automático de cuentas por equipo: `meta / equipos + margen` (3 por
+  defecto). Evita dar Likes de más cuando la meta ya está cubierta. Si falta,
+  hace una pasada sin tope antes de darse por vencido.
+- Un solo menú por cambio de cuenta (antes se abría dos veces) y una sola
+  verificación (antes hasta tres con reinicios de la app).
+- No se relanza Facebook entre publicaciones ni entre cuentas si la app ya
+  está al frente: cada relanzamiento costaba 4-8 s.
+- El selector de cuentas se lee con scroll y se corta si la pantalla deja de
+  ser el selector (antes podía leer nombres del feed y "crear" cuentas).
+
+Medir en un equipo real, sin dar Likes:
+
+```powershell
+node scripts/bench.js --device 22
+```
+
+Dice cuánto tarda leer el selector y cambiar de cuenta. Con eso se compara
+antes/después de cualquier cambio.
+
+Variables de ritmo (opcionales):
+
+| Variable | Default | Uso |
+|---|---:|---|
+| `CX_FB_PER_DEVICE` | `0` | tope por equipo: 0=auto, N=fijo, -1=todas |
+| `CX_FB_BUFFER` | `3` | margen de cuentas sobre la meta |
+| `CX_FB_PACE` | *(vacío)* | pausa entre cuentas, ej. `3000-8000` |
+
+
 ## Equipos y capacidad (importante al cambiar de PC)
 
 Los números `#1, #2, ...` los pone **CXT Group Control** según el orden en que
