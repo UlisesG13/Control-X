@@ -5,7 +5,7 @@
 
 const { execFile } = require('child_process');
 
-const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
+const UA = 'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)';
 
 function canonicalFrom(raw) {
   let u;
@@ -22,6 +22,30 @@ function canonicalFrom(raw) {
   if (post) return `https://www.facebook.com/${post[1]}/posts/${post[2]}`;
 
   return u.toString();
+}
+
+function decodeEntities(s) {
+  let out = String(s || '');
+  for (let i = 0; i < 3; i++) {
+    const next = out
+      .replace(/&#x([0-9a-f]+);/gi, (m, h) => String.fromCodePoint(parseInt(h, 16)))
+      .replace(/&#(\d+);/g, (m, d) => String.fromCodePoint(Number(d)))
+      .replace(/&quot;/g, '"')
+      .replace(/&#039;/g, "'")
+      .replace(/&amp;/g, '&');
+    if (next === out) break;
+    out = next;
+  }
+  return out;
+}
+
+function __unusedDecode(s) {
+  return String(s || '')
+    .replace(/&#x([0-9a-f]+);/gi, (m, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (m, d) => String.fromCodePoint(Number(d)))
+    .replace(/&quot;/g, '"')
+    .replace(/&#039;/g, "'")
+    .replace(/&amp;/g, '&');
 }
 
 function meta(html, prop) {
@@ -89,8 +113,8 @@ async function resolveFacebookUrl(raw) {
     }
   }
   if (!url) url = canonicalFrom(ogUrl || finalUrl);
-  const author = meta(html, 'og:title').replace(/\s*[|\-–].*$/, '').trim();
-  const text = meta(html, 'og:description').trim();
+  const author = decodeEntities(meta(html, 'og:title')).replace(/\s*[|\--].*$/, '').trim();
+  const text = decodeEntities(meta(html, 'og:description')).trim();
   return { original, url, author, text };
 }
 

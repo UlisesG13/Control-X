@@ -196,10 +196,53 @@ async function runFacebookLoop(deviceId, opts, ctx) {
     } catch (e) { /* se intenta igual */ }
 
     let res;
-    try {
-      res = await post.applyReaction(deviceId, openUrl, reaction, expectedAuthor, expectedText);
-    } catch (e) {
-      res = { status: 'fail', detail: e.message, author: '', reaction };
+    const postList = (Array.isArray(o.posts) && o.posts.length)
+      ? o.posts
+      : [{ url: openUrl, author: expectedAuthor, text: expectedText }];
+    if (postList.length) {
+      // Una sola sesion de cuenta para TODAS las publicaciones del lote.
+      let okPosts = 0;
+      let skipPosts = 0;
+      let failPosts = 0;
+      let hardBlock = null;
+      for (let pi = 0; pi < postList.length; pi++) {
+        const item = postList[pi];
+        const tag = `[${pi + 1}/${postList.length}]`;
+        let r;
+        try {
+          r = await post.applyReaction(deviceId, item.url, reaction,
+            item.author || expectedAuthor, item.text || expectedText);
+        } catch (e) {
+          r = { status: 'fail', detail: e.message };
+        }
+        if (r.status === 'ok' || r.status === 'already') {
+          okPosts++;
+          log('ok', `${where} ${tag}: ${r.detail}`);
+        } else if (r.status === 'skip') {
+          skipPosts++;
+          if (r.block && hardBlock == null) hardBlock = r.block;
+          log('warn', `${where} ${tag}: ${r.detail}`);
+          if (r.block && hardBlock) break;
+        } else {
+          failPosts++;
+          log('warn', `${where} ${tag}: ${r.detail || 'sin confirmar'}`);
+        }
+        await ui.resetToFeed(deviceId).catch(() => {});
+        await sleep(800);
+      }
+      res = {
+        status: okPosts === postList.length ? 'ok' : (okPosts > 0 ? 'partial' : (hardBlock ? 'skip' : 'fail')),
+        detail: `${okPosts}/${postList.length} publicaciones`,
+        block: hardBlock || undefined,
+        author: '',
+        reaction
+      };
+    } else {
+      try {
+        res = await post.applyReaction(deviceId, openUrl, reaction, expectedAuthor, expectedText);
+      } catch (e) {
+        res = { status: 'fail', detail: e.message, author: '', reaction };
+      }
     }
 
     if (res.status === 'ok') {
@@ -210,6 +253,11 @@ async function runFacebookLoop(deviceId, opts, ctx) {
       already++;
       results.push({ name, status: 'already', detail: res.detail, author: res.author, reaction });
       log('ok', `${where}: ya tenía ${reaction}`);
+    } else if (res.status === 'partial') {
+      fail++;
+      results.push({ name, status: 'partial', detail: res.detail, author: res.author, reaction });
+      log('warn', `${where}: ${res.detail}`);
+      consecutiveBlocks = 0;
     } else if (res.status === 'unverified') {
       skipped++;
       results.push({ name, status: 'unverified', detail: res.detail, author: res.author, reaction });

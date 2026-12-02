@@ -173,16 +173,22 @@ async function handler(req, res, panel) {
       }
       // Varias publicaciones en un solo lote (X): cada cuenta recorre
       // todas seguidas, sin volver a cambiar de sesión.
-      const rawPosts = Array.isArray(body.posts)
-        ? body.posts.map(x => String(x || '').trim()).filter(Boolean)
-        : [];
-      const xPosts = isFb ? [] : [...new Set(rawPosts
+      const rawPosts = Array.isArray(body.posts) ? body.posts.filter(Boolean) : [];
+      // Facebook: lista de publicaciones por lote (cada cuenta da Like a todas).
+      const fbPosts = isFb ? rawPosts.map(x => (typeof x === 'string'
+        ? { url: x, author: '', text: '' }
+        : {
+            url: String((x && x.url) || '').trim(),
+            author: String((x && x.author) || '').trim(),
+            text: String((x && x.text) || '').trim()
+          })).filter(x => x.url).slice(0, 20) : [];
+      const xPosts = isFb ? [] : [...new Set(rawPosts.map(x => String(x || '').trim())
         .map(u => u.replace(/[?#].*$/, '').replace(/\/photo\/\d+$/, '').replace(/\/$/, ''))
         .filter(Boolean))].slice(0, 40);
 
       const opts = {
         platform: isFb ? 'facebook' : 'x',
-        posts: xPosts,
+        posts: isFb ? fbPosts : xPosts,
         reaction: isFb ? reaction : '',
         reactions: reactions.length ? reactions : [],
         profile: String(body.profile || '').trim().replace(/^@/, ''),
@@ -210,31 +216,39 @@ async function handler(req, res, panel) {
       };
       if (isFb) {
         const FB_URL = /^https?:\/\/(www\.|m\.)?(facebook\.com\/(share\/(?:(?:p|r|v)\/)?[A-Za-z0-9]+\/?|[A-Za-z0-9_.-]+\/posts\/\d+|reel\/\d+|videos\/[^\s?#]+|story\.php\?[^\s]+|permalink\.php\?[^\s]+)|fb\.watch\/[A-Za-z0-9_-]+)/i;
+        for (const p of opts.posts) {
+          if (!p || !p.url) continue;
+          if (!FB_URL.test(p.url)) {
+            return json(res, 400, { ok: false, error: 'URL de Facebook no valida en la lista' });
+          }
+        }
+        if (!opts.postUrl && opts.posts.length) opts.postUrl = opts.posts[0].url;
         if (!opts.postUrl || !FB_URL.test(opts.postUrl)) {
-          return json(res, 400, { ok: false, error: 'URL de Facebook no válida' });
+          return json(res, 400, { ok: false, error: 'URL de Facebook no valida' });
         }
       } else {
+        const X_URL = /^https?:\/\/(www\.)?(x|twitter)\.com\/[A-Za-z0-9_]+\/status\/\d+$/i;
         if (action === 'profileloop') {
           if (opts.profile && !/^[A-Za-z0-9_]{1,15}$/.test(opts.profile)) {
-            return json(res, 400, { ok: false, error: 'Nombre de perfil no válido' });
+            return json(res, 400, { ok: false, error: 'Nombre de perfil no valido' });
           }
           for (const v of Object.values(deviceConfigs)) {
             if (!v || v.profile == null) continue;
-            const p = String(v.profile).trim().replace(/^@/, '');
-            if (p && !/^[A-Za-z0-9_]{1,15}$/.test(p)) {
-              return json(res, 400, { ok: false, error: 'Perfil por dispositivo no válido' });
+            const pr = String(v.profile).trim().replace(/^@/, '');
+            if (pr && !/^[A-Za-z0-9_]{1,15}$/.test(pr)) {
+              return json(res, 400, { ok: false, error: 'Perfil por dispositivo no valido' });
             }
           }
         }
-        if (opts.postUrl && !/^https?:\/\/(www\.)?(x|twitter)\.com\/[A-Za-z0-9_]+\/status\/\d+$/i.test(opts.postUrl)) {
-          return json(res, 400, { ok: false, error: 'URL de post no válida' });
+        if (opts.postUrl && !X_URL.test(opts.postUrl)) {
+          return json(res, 400, { ok: false, error: 'URL de post no valida' });
+        }
         for (const u of opts.posts) {
-          if (!/^https?:\/\/(www\.)?(x|twitter)\.com\/[A-Za-z0-9_]+\/status\/\d+$/i.test(u)) {
-            return json(res, 400, { ok: false, error: 'URL de post no válida en la lista' });
+          if (!X_URL.test(u)) {
+            return json(res, 400, { ok: false, error: 'URL de post no valida en la lista' });
           }
         }
         if (!opts.postUrl && opts.posts.length) opts.postUrl = opts.posts[0];
-        }
       }
 
       if (state.running) return json(res, 409, { ok: false, error: 'Ya hay una tarea en curso' });
