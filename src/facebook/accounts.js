@@ -22,7 +22,9 @@ const SKIP_LABELS = new Set([
   'buscar', 'mensajería', 'menú', 'logotipo de facebook', 'tus accesos directos',
   'cerrar', 'close', 'añadir cuenta', 'agregar cuenta', 'panel profesional',
   'grupos', 'inicio', 'configuración', 'configuracion', 'guardado', 'recuerdos',
-  'página', 'pagina', 'páginas', 'paginas', 'perfil', 'profile'
+  'página', 'pagina', 'páginas', 'paginas', 'perfil', 'profile',
+  'ir al centro de cuentas', 'centro de cuentas', 'account center',
+  'configuración de la cuenta', 'cuenta', 'cuentas'
 ]);
 
 function plain(s) {
@@ -404,11 +406,14 @@ async function switchTo(deviceId, name) {
   }
 
   t = Date.now();
-  const { opened } = await openAccountsScreen(deviceId, menuXml);
+  const sc = await openAccountsScreen(deviceId, menuXml);
   stages.sheet = Date.now() - t;
-  if (!opened) {
+  // Nombres visibles en el selector (incluye paginas): el flujo los usa para
+  // seguir descubriendo paginas de cada perfil.
+  const sheetNames = sc.opened ? parseAccounts(sc.xml || '') : [];
+  if (!sc.opened) {
     await closeMenu(deviceId);
-    return { ok: false, current, error: 'sin selector de cuentas', ms: Date.now() - t0, stages };
+    return { ok: false, current, error: 'sin selector de cuentas', names: sheetNames, ms: Date.now() - t0, stages };
   }
 
   t = Date.now();
@@ -416,7 +421,7 @@ async function switchTo(deviceId, name) {
   stages.find = Date.now() - t;
   if (!found.node) {
     await closeAccounts(deviceId, current);
-    return { ok: false, current, error: 'cuenta no encontrada', ms: Date.now() - t0, stages };
+    return { ok: false, current, error: 'cuenta no encontrada', names: sheetNames, ms: Date.now() - t0, stages };
   }
 
   await ui.tapNode(deviceId, found.node);
@@ -438,7 +443,7 @@ async function switchTo(deviceId, name) {
   const loggedOut = /logout|loggedout|login/i.test(fg.activity) ||
     !!ui.find(after, n => /^(Use another profile|Create new account|Usar otro perfil|Crear cuenta nueva)$/i.test(ui.label(n)));
   if (loggedOut) {
-    return { ok: false, current: '', error: 'sesión caducada, se omite', block: 'session', loggedOut: true, ms: Date.now() - t0, stages };
+    return { ok: false, current: '', error: 'sesión caducada, se omite', block: 'session', loggedOut: true, names: sheetNames, ms: Date.now() - t0, stages };
   }
 
   // Verificacion: la app tarda en refrescar la identidad. Dos lecturas
@@ -457,7 +462,7 @@ async function switchTo(deviceId, name) {
   }
   stages.verify = Date.now() - t;
   const ok = plain(now) === target;
-  return { ok, current: now, error: ok ? '' : 'no se pudo verificar el cambio', ms: Date.now() - t0, stages };
+  return { ok, current: now, error: ok ? '' : 'no se pudo verificar el cambio', names: sheetNames, ms: Date.now() - t0, stages };
 }
 
 async function pickFromChooser(deviceId, name) {

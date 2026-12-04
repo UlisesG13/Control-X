@@ -125,6 +125,7 @@ async function runFacebookLoop(deviceId, opts, ctx) {
     while (state.paused && !state.stop) await sleep(400);
     if (state.stop || stopped()) { stoppedFlag = true; break; }
     throwIfStopped();
+    if (maxAccounts > 0 && i >= maxAccounts) break;
 
     const name = order[i];
     const reaction = reactionList[i % reactionList.length];
@@ -136,6 +137,17 @@ async function runFacebookLoop(deviceId, opts, ctx) {
       sw = await accounts.switchTo(deviceId, name);
     } catch (e) {
       sw = { ok: false, error: e.message };
+    }
+
+    // Descubrimiento de paginas: el selector que se abrio para cambiar de
+    // cuenta trae el perfil actual y sus paginas. Se agregan a la cola para
+    // dar Like tambien desde cada pagina (hasta agotarlas).
+    if (sw && Array.isArray(sw.names) && sw.names.length && order.length < 200) {
+      for (const n of sw.names) {
+        if (!matches(n)) continue;
+        if (order.some(x => accounts.plain(x) === accounts.plain(n))) continue;
+        order.push(n);
+      }
     }
 
     if (!sw.ok) {
